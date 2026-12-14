@@ -76,6 +76,8 @@ class App {
   const TouchSample& lastTouch() const { return lastTouch_; }
 
   void printStatus();
+  // Times a full render of every screen (serial 'bench'); redraws after.
+  void benchScreens();
   void printFps();
 
  private:

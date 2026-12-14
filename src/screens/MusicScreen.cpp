@@ -30,16 +30,9 @@ void formatTime(float sec, char* out, size_t cap) {
 }
 
 void drawTriangle(Painter& p, float x, float y, float size, bool right, Color col) {
-  // Filled triangle from horizontal lines (Painter has no polygon fill).
   const float h = size, w = size * 0.9f;
-  const int steps = static_cast<int>(h * 2.0f);
-  for (int i = 0; i <= steps; ++i) {
-    const float t = static_cast<float>(i) / static_cast<float>(steps);
-    const float yy = y - h / 2.0f + t * h;
-    const float half = (1.0f - std::fabs(t - 0.5f) * 2.0f) * w;
-    if (right) p.line(x - w / 2.0f, yy, x - w / 2.0f + half, yy, 1.2f, col);
-    else p.line(x + w / 2.0f - half, yy, x + w / 2.0f, yy, 1.2f, col);
-  }
+  if (right) p.fillTriangle(x - w / 2.0f, y - h / 2.0f, x - w / 2.0f, y + h / 2.0f, x + w / 2.0f, y, col);
+  else p.fillTriangle(x + w / 2.0f, y - h / 2.0f, x + w / 2.0f, y + h / 2.0f, x - w / 2.0f, y, col);
 }
 
 }  // namespace

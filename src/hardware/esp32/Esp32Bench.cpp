@@ -33,8 +33,10 @@ void runBench(IDisplay& display, uint16_t* framebuffer) {
 #else
   Serial.println("[bench] compiled for speed (no -Os)");
 #endif
-  Random rng(1);
-  EyesEngine engine(rng);
+  // Static: EyeRenderer (~5 KB scratch) and the engine would overflow the
+  // 8 KB loop task stack.
+  static Random rng(1);
+  static EyesEngine engine(rng);
   engine.update(1000);
   const FrameState fs = engine.computeFrame();
   Rect eyes = Rect::unite(fs.eyes[0].bounds, fs.eyes[1].bounds);
@@ -42,7 +44,7 @@ void runBench(IDisplay& display, uint16_t* framebuffer) {
   Serial.printf("[bench] eye region %dx%d at %d,%d\n", eyes.width(), eyes.height(), eyes.x0, eyes.y0);
 
   Canvas ps(framebuffer, cfg::kDisplayWidth, cfg::kDisplayHeight);
-  EyeRenderer r;
+  static EyeRenderer r;
   const Rect full = ps.bounds();
   Serial.printf("[bench] fill full PSRAM canvas: %.0f us\n", timeUs(10, [&] { ps.fillRect(full, 0); }));
   Serial.printf("[bench] render eyes into PSRAM: %.0f us\n", timeUs(10, [&] { r.render(ps, fs, eyes); }));

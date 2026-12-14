@@ -40,6 +40,8 @@ class Painter {
   void strokeRoundRect(float x, float y, float w, float h, float radius, float thickness, Color color,
                        uint8_t alpha = 255);
   void fillCircle(float cx, float cy, float r, Color color, uint8_t alpha = 255);
+  // Filled triangle (any winding).
+  void fillTriangle(float ax, float ay, float bx, float by, float cx, float cy, Color color, uint8_t alpha = 255);
   void strokeCircle(float cx, float cy, float r, float thickness, Color color, uint8_t alpha = 255);
   void line(float x0, float y0, float x1, float y1, float thickness, Color color, uint8_t alpha = 255);
   // Arc of a ring centred on (cx, cy), from angle a0 to a1 (radians, 0 = +x,
@@ -52,8 +54,30 @@ class Painter {
   float fadeAt(int y) const;
 
  private:
+  // Colour prepared once per primitive.
+  struct Ink {
+    int r, g, b;
+    uint16_t packed;
+  };
+  // Per-row state: alpha incl. the vertical fade, and the x range (pixel
+  // centres) that lies fully inside the circular clip.
+  struct Row {
+    float a;
+    float in0, in1;
+    float dy2;
+    bool clip;
+  };
+  static Ink ink(Color c);
+  bool rowSetup(int y, uint8_t alpha, Row& r) const;
+  void put(int x, int y, const Row& r, const Ink& ink, float coverage);
+  void fillSpan(int x0, int x1, int y, const Row& r, const Ink& ink);  // full coverage, [x0, x1]
+
+  // Any shape: the SDF is evaluated for every pixel of the box.
   template <typename Sdf>
   void fillSdf(int x0, int y0, int x1, int y1, Color color, uint8_t alpha, Sdf sdf);
+  // Convex shapes: per row only the edges are evaluated, the inside is filled.
+  template <typename Sdf>
+  void fillConvex(int x0, int y0, int x1, int y1, Color color, uint8_t alpha, Sdf sdf);
 
   Canvas& c_;
   Rect clip_;

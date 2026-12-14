@@ -41,22 +41,102 @@ float Painter::fadeAt(int y) const {
 
 void Painter::blend(int x, int y, Color color, float coverage, uint8_t alpha) {
   if (x < clip_.x0 || y < clip_.y0 || x >= clip_.x1 || y >= clip_.y1) return;
-  if (cr_ > 0) {
-    float dx = x + 0.5f - ccx_, dy = y + 0.5f - ccy_;
-    float d = std::sqrt(dx * dx + dy * dy) - cr_;
-    if (d >= 0.5f) return;
-    if (d > -0.5f) coverage *= 0.5f - d;
+  Row r;
+  if (!rowSetup(y, alpha, r)) return;
+  put(x, y, r, ink(color), coverage);
+}
+
+Painter::Ink Painter::ink(Color c) {
+  Ink k;
+  k.r = toByte(c.r);
+  k.g = toByte(c.g);
+  k.b = toByte(c.b);
+  k.packed = packRGB565(static_cast<uint8_t>(k.r), static_cast<uint8_t>(k.g), static_cast<uint8_t>(k.b));
+  return k;
+}
+
+bool Painter::rowSetup(int y, uint8_t alpha, Row& r) const {
+  r.a = static_cast<float>(alpha) * (1.0f / 255.0f);
+  if (fadeSize_ > 0) r.a *= fadeAt(y);
+  if (r.a <= 0.002f) return false;
+  r.clip = cr_ > 0.0f;
+  r.in0 = -1e9f;
+  r.in1 = 1e9f;
+  r.dy2 = 0.0f;
+  if (r.clip) {
+    const float dy = static_cast<float>(y) + 0.5f - ccy_;
+    r.dy2 = dy * dy;
+    const float ro = cr_ + 0.5f;
+    if (r.dy2 >= ro * ro) return false;
+    const float ri = cr_ - 0.5f;
+    if (ri > 0.0f && r.dy2 < ri * ri) {
+      const float w = std::sqrt(ri * ri - r.dy2);
+      r.in0 = ccx_ - w;
+      r.in1 = ccx_ + w;
+    } else {
+      r.in0 = 1e9f;  // no fully covered pixel in this row
+      r.in1 = -1e9f;
+    }
   }
-  float a = coverage * (alpha / 255.0f) * fadeAt(y);
+  return true;
+}
+
+inline void Painter::put(int x, int y, const Row& r, const Ink& k, float coverage) {
+  float a = coverage * r.a;
+  if (r.clip) {
+    const float px = static_cast<float>(x) + 0.5f;
+    if (px < r.in0 || px > r.in1) {
+      const float dx = px - ccx_;
+      const float d = std::sqrt(dx * dx + r.dy2) - cr_;
+      if (d >= 0.5f) return;
+      if (d > -0.5f) a *= 0.5f - d;
+    }
+  }
   if (a <= 0.002f) return;
-  if (a > 1.0f) a = 1.0f;
   uint16_t& p = c_.data()[y * c_.width() + x];
-  uint8_t r, g, b;
-  unpackRGB565(p, r, g, b);
-  // Color channels are 0..1.
-  const float cr = color.r * 255.0f, cg = color.g * 255.0f, cb = color.b * 255.0f;
-  p = packRGB565(static_cast<uint8_t>(r + (cr - r) * a + 0.5f), static_cast<uint8_t>(g + (cg - g) * a + 0.5f),
-                 static_cast<uint8_t>(b + (cb - b) * a + 0.5f));
+  if (a >= 0.998f) {
+    p = k.packed;
+    return;
+  }
+  const int ai = static_cast<int>(a * 256.0f + 0.5f);
+  uint8_t dr, dg, db;
+  unpackRGB565(p, dr, dg, db);
+  p = packRGB565(static_cast<uint8_t>(dr + (((k.r - dr) * ai + 128) >> 8)),
+                 static_cast<uint8_t>(dg + (((k.g - dg) * ai + 128) >> 8)),
+                 static_cast<uint8_t>(db + (((k.b - db) * ai + 128) >> 8)));
+}
+
+void Painter::fillSpan(int x0, int x1, int y, const Row& r, const Ink& k) {
+  if (x0 < clip_.x0) x0 = clip_.x0;
+  if (x1 >= clip_.x1) x1 = clip_.x1 - 1;
+  if (x1 < x0) return;
+  // Pixels fully inside the circular clip: no per-pixel clip test.
+  int f0 = x0, f1 = x1;
+  if (r.clip) {
+    f0 = static_cast<int>(std::ceil(r.in0 - 0.5f));
+    f1 = static_cast<int>(std::floor(r.in1 - 0.5f));
+    if (f0 < x0) f0 = x0;
+    if (f1 > x1) f1 = x1;
+  }
+  if (f1 < f0) {
+    for (int x = x0; x <= x1; ++x) put(x, y, r, k, 1.0f);
+    return;
+  }
+  for (int x = x0; x < f0; ++x) put(x, y, r, k, 1.0f);
+  for (int x = f1 + 1; x <= x1; ++x) put(x, y, r, k, 1.0f);
+  uint16_t* row = c_.data() + y * c_.width();
+  if (r.a >= 0.998f) {
+    for (int x = f0; x <= f1; ++x) row[x] = k.packed;
+    return;
+  }
+  const int ai = static_cast<int>(r.a * 256.0f + 0.5f);
+  for (int x = f0; x <= f1; ++x) {
+    uint8_t dr, dg, db;
+    unpackRGB565(row[x], dr, dg, db);
+    row[x] = packRGB565(static_cast<uint8_t>(dr + (((k.r - dr) * ai + 128) >> 8)),
+                        static_cast<uint8_t>(dg + (((k.g - dg) * ai + 128) >> 8)),
+                        static_cast<uint8_t>(db + (((k.b - db) * ai + 128) >> 8)));
+  }
 }
 
 template <typename Sdf>
@@ -65,29 +145,63 @@ void Painter::fillSdf(int x0, int y0, int x1, int y1, Color color, uint8_t alpha
   if (y0 < clip_.y0) y0 = clip_.y0;
   if (x1 > clip_.x1) x1 = clip_.x1;
   if (y1 > clip_.y1) y1 = clip_.y1;
+  const Ink k = ink(color);
+  Row r;
   for (int y = y0; y < y1; ++y) {
-    if (fadeSize_ > 0 && fadeAt(y) <= 0.0f) continue;
+    if (!rowSetup(y, alpha, r)) continue;
+    const float py = static_cast<float>(y) + 0.5f;
     for (int x = x0; x < x1; ++x) {
-      float d = sdf(x + 0.5f, y + 0.5f);
+      const float d = sdf(static_cast<float>(x) + 0.5f, py);
       if (d >= 0.5f) continue;
-      float cov = d <= -0.5f ? 1.0f : 0.5f - d;
-      blend(x, y, color, cov, alpha);
+      put(x, y, r, k, d <= -0.5f ? 1.0f : 0.5f - d);
     }
   }
 }
 
-void Painter::fillRect(const Rect& r, Color color, uint8_t alpha) {
-  Rect rr = Rect::intersect(r, clip_);
+template <typename Sdf>
+void Painter::fillConvex(int x0, int y0, int x1, int y1, Color color, uint8_t alpha, Sdf sdf) {
+  if (x0 < clip_.x0) x0 = clip_.x0;
+  if (y0 < clip_.y0) y0 = clip_.y0;
+  if (x1 > clip_.x1) x1 = clip_.x1;
+  if (y1 > clip_.y1) y1 = clip_.y1;
+  const Ink k = ink(color);
+  Row r;
+  for (int y = y0; y < y1; ++y) {
+    if (!rowSetup(y, alpha, r)) continue;
+    const float py = static_cast<float>(y) + 0.5f;
+    // From the left until the first fully covered pixel...
+    int xl = x0;
+    for (; xl < x1; ++xl) {
+      const float d = sdf(static_cast<float>(xl) + 0.5f, py);
+      if (d <= -0.5f) break;
+      if (d < 0.5f) put(xl, y, r, k, 0.5f - d);
+    }
+    if (xl >= x1) continue;  // only edge pixels in this row
+    // ...and from the right; a convex shape is solid in between.
+    int xr = x1 - 1;
+    for (; xr > xl; --xr) {
+      const float d = sdf(static_cast<float>(xr) + 0.5f, py);
+      if (d <= -0.5f) break;
+      if (d < 0.5f) put(xr, y, r, k, 0.5f - d);
+    }
+    fillSpan(xl, xr, y, r, k);
+  }
+}
+
+void Painter::fillRect(const Rect& rect, Color color, uint8_t alpha) {
+  const Rect rr = Rect::intersect(rect, clip_);
+  const Ink k = ink(color);
+  Row r;
   for (int y = rr.y0; y < rr.y1; ++y)
-    for (int x = rr.x0; x < rr.x1; ++x) blend(x, y, color, 1.0f, alpha);
+    if (rowSetup(y, alpha, r)) fillSpan(rr.x0, rr.x1 - 1, y, r, k);
 }
 
 void Painter::fillRoundRect(float x, float y, float w, float h, float radius, Color color, uint8_t alpha) {
   const float hw = w * 0.5f, hh = h * 0.5f, cx = x + hw, cy = y + hh;
   const float r = radius < hw ? (radius < hh ? radius : hh) : (hw < hh ? hw : hh);
-  fillSdf(static_cast<int>(std::floor(x)) - 1, static_cast<int>(std::floor(y)) - 1, static_cast<int>(std::ceil(x + w)) + 1,
-          static_cast<int>(std::ceil(y + h)) + 1, color, alpha,
-          [=](float px, float py) { return sdRoundRect(px, py, cx, cy, hw, hh, r); });
+  fillConvex(static_cast<int>(std::floor(x)) - 1, static_cast<int>(std::floor(y)) - 1,
+             static_cast<int>(std::ceil(x + w)) + 1, static_cast<int>(std::ceil(y + h)) + 1, color, alpha,
+             [=](float px, float py) { return sdRoundRect(px, py, cx, cy, hw, hh, r); });
 }
 
 void Painter::strokeRoundRect(float x, float y, float w, float h, float radius, float thickness, Color color,
@@ -101,7 +215,7 @@ void Painter::strokeRoundRect(float x, float y, float w, float h, float radius, 
 }
 
 void Painter::fillCircle(float cx, float cy, float r, Color color, uint8_t alpha) {
-  fillSdf(static_cast<int>(cx - r) - 1, static_cast<int>(cy - r) - 1, static_cast<int>(cx + r) + 2,
+  fillConvex(static_cast<int>(cx - r) - 1, static_cast<int>(cy - r) - 1, static_cast<int>(cx + r) + 2,
           static_cast<int>(cy + r) + 2, color, alpha, [=](float px, float py) {
             float dx = px - cx, dy = py - cy;
             return std::sqrt(dx * dx + dy * dy) - r;
@@ -115,6 +229,39 @@ void Painter::strokeCircle(float cx, float cy, float r, float thickness, Color c
             float dx = px - cx, dy = py - cy;
             return std::fabs(std::sqrt(dx * dx + dy * dy) - r) - t;
           });
+}
+
+void Painter::fillTriangle(float ax, float ay, float bx, float by, float cx, float cy, Color color, uint8_t alpha) {
+  struct Edge {
+    float nx, ny, c;
+  };
+  auto edge = [](float x0, float y0, float x1, float y1) {
+    float nx = y1 - y0, ny = -(x1 - x0);
+    const float len = std::sqrt(nx * nx + ny * ny);
+    nx /= len;
+    ny /= len;
+    return Edge{-nx, -ny, nx * x0 + ny * y0};  // outward normal, inside < 0
+  };
+  Edge e0 = edge(ax, ay, bx, by), e1 = edge(bx, by, cx, cy), e2 = edge(cx, cy, ax, ay);
+  // Inside must be negative: check at the centroid, flip for the other winding.
+  const float gx = (ax + bx + cx) / 3.0f, gy = (ay + by + cy) / 3.0f;
+  if (e0.nx * gx + e0.ny * gy + e0.c > 0.0f) {
+    Edge* all[3] = {&e0, &e1, &e2};
+    for (Edge* e : all) {
+      e->nx = -e->nx;
+      e->ny = -e->ny;
+      e->c = -e->c;
+    }
+  }
+  const float minx = std::fmin(ax, std::fmin(bx, cx)), maxx = std::fmax(ax, std::fmax(bx, cx));
+  const float miny = std::fmin(ay, std::fmin(by, cy)), maxy = std::fmax(ay, std::fmax(by, cy));
+  fillConvex(static_cast<int>(minx) - 1, static_cast<int>(miny) - 1, static_cast<int>(maxx) + 2,
+             static_cast<int>(maxy) + 2, color, alpha, [=](float px, float py) {
+               const float d0 = e0.nx * px + e0.ny * py + e0.c;
+               const float d1 = e1.nx * px + e1.ny * py + e1.c;
+               const float d2 = e2.nx * px + e2.ny * py + e2.c;
+               return std::fmax(d0, std::fmax(d1, d2));
+             });
 }
 
 void Painter::line(float x0, float y0, float x1, float y1, float thickness, Color color, uint8_t alpha) {

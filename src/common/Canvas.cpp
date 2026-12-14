@@ -1,5 +1,7 @@
 #include "Canvas.h"
 
+#include <cstring>
+
 #include <cstdlib>
 
 namespace re {
@@ -83,8 +85,12 @@ const uint8_t* glyphFor(char c) {
 
 void Canvas::fill(uint16_t c) {
   if (!valid()) return;
-  const int n = w_ * h_;
-  for (int i = 0; i < n; ++i) px_[i] = c;
+  const size_t n = static_cast<size_t>(w_) * static_cast<size_t>(h_);
+  if ((c >> 8) == (c & 0xFF)) {  // e.g. black: byte fill
+    std::memset(px_, c & 0xFF, n * sizeof(uint16_t));
+    return;
+  }
+  for (size_t i = 0; i < n; ++i) px_[i] = c;
 }
 
 void Canvas::fillRect(const Rect& r, uint16_t c) {

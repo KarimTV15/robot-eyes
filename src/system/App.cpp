@@ -454,6 +454,34 @@ void App::drawPairing() {
   center(fontSmall(), 262, "Bluetooth-Kopplungsanfrage", dim, 0);
 }
 
+void App::benchScreens() {
+  const uint32_t now = p_.clock->millis();
+  char buf[96];
+  for (int i = 0; i < screens_.count(); ++i) {
+    BaseScreen* s = screens_.at(i);
+    if (i != screens_.activeIndex() && i != eyesIndex_) s->onEnter(now);
+    s->update(now);
+    uint64_t best = ~0ull;
+    for (int k = 0; k < 5; ++k) {
+      const uint64_t t0 = p_.clock->micros();
+      s->render(canvas_, true);
+      const uint64_t dt = p_.clock->micros() - t0;
+      if (dt < best) best = dt;
+    }
+    std::snprintf(buf, sizeof(buf), "[bench] full render %-10s %6.2f ms\n", s->name(), static_cast<double>(best) / 1000.0);
+    p_.out->write(buf);
+  }
+  const uint64_t t0 = p_.clock->micros();
+  canvas_.fill(packRGB565(cfg::kBackgroundR, cfg::kBackgroundG, cfg::kBackgroundB));
+  std::snprintf(buf, sizeof(buf), "[bench] canvas fill %.2f ms\n", static_cast<double>(p_.clock->micros() - t0) / 1000.0);
+  p_.out->write(buf);
+  const uint64_t t1 = p_.clock->micros();
+  shiftAndDim(canvas_, 30, 0.5f);
+  std::snprintf(buf, sizeof(buf), "[bench] shiftAndDim %.2f ms\n", static_cast<double>(p_.clock->micros() - t1) / 1000.0);
+  p_.out->write(buf);
+  forceNext_ = true;
+}
+
 void App::runMediaCommand(const Command& cmd) {
   IMediaSource* m = menuCtx_.media;
   if (!m) {

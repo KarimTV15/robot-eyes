@@ -8,6 +8,7 @@
 
 #include <new>
 
+#include "AmsClient.h"
 #include "Esp32BleTransport.h"
 #include "Esp32Bench.h"
 #include "Esp32Board.h"
@@ -41,6 +42,8 @@ re::LittleFsFiles littleFs;
 re::DualSlotStore* todoStore = nullptr;
 re::RobotLink* robotLink = nullptr;
 re::Esp32BleTransport* ble = nullptr;
+re::AmsClient ams;  // the iPhone's music (Apple Media Service)
+bool amsStarted = false;
 
 template <typename T>
 T* psramNew() {
@@ -70,7 +73,12 @@ void setupTodo() {
   Serial.printf("[todo] %d tasks loaded, revision %u, PSRAM free %u\n", robotLink->state().count,
                 static_cast<unsigned>(robotLink->state().revision), ESP.getFreePsram());
   ble = new re::Esp32BleTransport(*robotLink);
-  if (!ble->begin()) Serial.println("[ble] start failed - list still shown offline");
+  if (!ble->begin()) {
+    Serial.println("[ble] start failed - list still shown offline");
+    return;
+  }
+  amsStarted = ams.begin();
+  if (!amsStarted) Serial.println("[ams] media client unavailable - music section shows no data");
 }
 
 [[noreturn]] void halt(const char* why) {
@@ -120,6 +128,7 @@ void setup() {
 
   app = new re::App(p, framebuffer, esp_random());
   if (robotLink) app->attachTodo(robotLink);
+  if (amsStarted) app->attachMedia(&ams);
   app->begin(true);
   Serial.printf("[mem] heap free %u (min %u), PSRAM free %u\n", ESP.getFreeHeap(), ESP.getMinFreeHeap(),
                 ESP.getFreePsram());
@@ -151,6 +160,7 @@ void feedSerial(char c) {
       len = 0;
       re::runBench(display, framebuffer);
       benchStorage();
+      app->benchScreens();
       app->forceFullRedraw();
       return;
     }
@@ -166,6 +176,7 @@ void feedSerial(char c) {
 void loop() {
   while (Serial.available() > 0) feedSerial(static_cast<char>(Serial.read()));
   if (ble) ble->poll(millis());  // BLE events -> RobotLink (non-blocking)
+  if (amsStarted) ams.update(millis());
   if (!app->tick()) {
     // Nothing to render right now: yield the CPU (also lowers power in sleep).
     delay(1);
