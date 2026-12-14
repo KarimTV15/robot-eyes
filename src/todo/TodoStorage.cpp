@@ -200,4 +200,18 @@ bool MemoryFileStore::writeAtomic(const char* name, const uint8_t* data, size_t 
   return true;
 }
 
+int MemoryFileStore::beginWriteAtomic(const char* name, const uint8_t* data, size_t length) {
+  if (latency_ <= 0) return writeAtomic(name, data, length) ? 1 : 0;
+  pendingData_ = data;
+  pendingLen_ = length;
+  pendingPolls_ = latency_;
+  return -1;
+}
+
+int MemoryFileStore::pollWrite() {
+  if (pendingPolls_ <= 0) return 1;
+  if (--pendingPolls_ > 0) return -1;
+  return writeAtomic(todocodec::kFileName, pendingData_, pendingLen_) ? 1 : 0;
+}
+
 }  // namespace re

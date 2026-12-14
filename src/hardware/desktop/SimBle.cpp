@@ -79,7 +79,8 @@ bool SimBleLink::write(uint8_t ch, const uint8_t* frame, size_t len) {
 
 void SimBleLink::pump(uint32_t nowMs, int maxFrames) {
   SimFrame f;
-  for (int i = 0; i < maxFrames && connected_ && toRobot_.pop(f); ++i) {
+  // Like the ESP32 transport: nothing new while a list is being stored.
+  for (int i = 0; i < maxFrames && connected_ && !robot_.saveInProgress() && toRobot_.pop(f); ++i) {
     if (dropNext_ > 0) {
       --dropNext_;
       continue;

@@ -318,6 +318,51 @@ TEST_CASE("integration", sync_storage_failure_never_acks) {
   CHECK(w->robotMatchesPhone());
 }
 
+// The ESP32 writes the list on a background task: the ACK must wait for the
+// write, the old list stays visible meanwhile, and a failed write is retried.
+TEST_CASE("integration", sync_async_save_acks_only_after_write) {
+  auto w = makeWorld();
+  w->store.setWriteLatency(30);  // 30 update() calls = 300 ms
+  w->phone.loadSample(w->now);
+  w->connect();
+  bool sawSaving = false, ackedWhileSaving = false;
+  for (int i = 0; i < 300 && !w->phone.inSync(); ++i) {
+    w->step();
+    if (w->store.writeRunning()) {
+      sawSaving = true;
+      CHECK(w->robot->saveInProgress());
+      CHECK(w->robot->indicator() == SyncIndicator::Syncing);
+      CHECK(!w->robot->state().hasSnapshot);  // still the old (empty) list
+      ackedWhileSaving |= w->phone.inSync();
+    }
+  }
+  CHECK(sawSaving);
+  CHECK(!ackedWhileSaving);
+  CHECK(w->phone.inSync());
+  CHECK(w->robotMatchesPhone());
+
+  // A tap on the robot while the next list is stored is refused, not lost later.
+  w->phone.addTask("Neue Aufgabe", TaskPriority::Normal, 0, w->now);
+  bool refused = false;
+  for (int i = 0; i < 300 && !w->phone.inSync(); ++i) {
+    w->step();
+    if (w->robot->saveInProgress() && w->robot->state().count > 0)
+      refused |= !w->robot->toggleCompleted(w->robot->state().tasks[0].id, w->now);
+  }
+  CHECK(refused);
+  CHECK(w->phone.inSync());
+  CHECK(w->robotMatchesPhone());
+
+  // Failure during an asynchronous write: no ACK, old list kept, retried.
+  w->phone.addTask("Noch eine", TaskPriority::High, 0, w->now);
+  w->store.failNextWrite();
+  for (int i = 0; i < 1000 && w->robot->stats().saveFailures == 0; ++i) w->step();
+  CHECK(w->robot->stats().saveFailures >= 1);
+  CHECK(!w->phone.inSync());
+  CHECK(w->syncWithin(15000));
+  CHECK(w->robotMatchesPhone());
+}
+
 TEST_CASE("integration", sync_corrupt_storage_recovers_with_snapshot) {
   auto w = makeWorld();
   w->phone.loadSample(w->now);

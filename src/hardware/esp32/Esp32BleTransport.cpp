@@ -157,6 +157,9 @@ bool Esp32BleTransport::begin() {
 
 void Esp32BleTransport::poll(uint32_t nowMs) {
   if (!gQueue) return;
+  // A received list is being written to flash: keep further events queued
+  // (in order) until the result is known and ACKed.
+  if (link_.saveInProgress()) return;
   static BleEvent e;  // 256 bytes, keep it off the loop task stack
   // Bounded per call so a burst never stalls rendering.
   for (int i = 0; i < 32 && xQueueReceive(gQueue, &e, 0) == pdTRUE; ++i) {

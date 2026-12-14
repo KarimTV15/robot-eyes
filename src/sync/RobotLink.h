@@ -103,10 +103,16 @@ class RobotLink {
   int64_t unixNowMs(uint32_t nowMs) const { return hasTime_ ? timeOffset_ + nowMs : 0; }
   int32_t tzOffsetMinutes() const { return tzOffsetMin_; }
   bool storageError() const { return storageError_; }
+  // A received list is being written to flash. Transports stop handing in
+  // new BLE events until it is done (the phone waits for the ACK anyway).
+  bool saveInProgress() const { return saving_ != SaveKind::None; }
   const RobotLinkStats& stats() const { return stats_; }
   uint16_t attMtu() const { return mtu_; }
 
  private:
+  // What to do when an asynchronous save has finished.
+  enum class SaveKind : uint8_t { None, ChangesAck, Snapshot, Delta, Background };
+
   struct Outgoing {
     proto::FrameEncoder enc;
     bool busy = false;
@@ -128,6 +134,9 @@ class RobotLink {
   void queueChangesAvailable();
   void pump();
   bool save(const TodoState& s);
+  // Starts writing `s`; finishSave runs now or from update() when done.
+  void startSave(const TodoState& s, SaveKind kind, uint8_t tx, uint32_t crc, uint32_t nowMs);
+  void finishSave(bool ok, uint32_t nowMs);
   void commitWork(uint32_t nowMs);
   void markSynced(uint32_t nowMs);
   void publishStatus(bool notify);
@@ -171,6 +180,9 @@ class RobotLink {
   bool pairing_ = false;
   uint32_t passkey_ = 0;
   uint32_t pairingSinceMs_ = 0;
+  SaveKind saving_ = SaveKind::None;
+  uint8_t savingTx_ = 0;
+  uint32_t savingCrc_ = 0;
   bool saveDue_ = false;
   uint32_t saveAtMs_ = 0;
   bool storageError_ = false;

@@ -275,12 +275,7 @@ void RobotLink::handleChangesAck(uint8_t tx, const JsonView& root, uint32_t nowM
   }
   *work_ = *cur_;
   work_->ackPending(static_cast<uint32_t>(upTo));
-  if (!save(*work_)) {
-    sendNack(tx, "STORAGE");
-    return;
-  }
-  commitWork(nowMs);
-  sendAck(tx, false);
+  startSave(*work_, SaveKind::ChangesAck, tx, 0, nowMs);
 }
 
 const char* RobotLink::parseTask(const JsonView& v, TodoTask& t, bool& deleted) {
@@ -334,17 +329,7 @@ void RobotLink::handleSnapshot(uint8_t tx, uint32_t crc, const JsonView& root, u
   work_->hasSnapshot = true;
   work_->overlayPending();
   state_ = LinkState::Saving;
-  if (!save(*work_)) {
-    state_ = subscribed_ ? LinkState::Ready : LinkState::Connected;
-    sendNack(tx, "STORAGE");
-    return;
-  }
-  ++stats_.snapshots;
-  commitWork(nowMs);
-  lastDataValid_ = true;
-  lastDataTx_ = tx;
-  lastDataCrc_ = crc;
-  sendAck(tx, true);
+  startSave(*work_, SaveKind::Snapshot, tx, crc, nowMs);
 }
 
 void RobotLink::handleDelta(uint8_t tx, uint32_t crc, const JsonView& root, uint32_t nowMs) {
@@ -404,17 +389,7 @@ void RobotLink::handleDelta(uint8_t tx, uint32_t crc, const JsonView& root, uint
   work_->revision = static_cast<uint32_t>(rev);
   work_->overlayPending();
   state_ = LinkState::Saving;
-  if (!save(*work_)) {
-    state_ = subscribed_ ? LinkState::Ready : LinkState::Connected;
-    sendNack(tx, "STORAGE");
-    return;
-  }
-  ++stats_.deltas;
-  commitWork(nowMs);
-  lastDataValid_ = true;
-  lastDataTx_ = tx;
-  lastDataCrc_ = crc;
-  sendAck(tx, true);
+  startSave(*work_, SaveKind::Delta, tx, crc, nowMs);
 }
 
 void RobotLink::markSynced(uint32_t nowMs) {
@@ -519,21 +494,21 @@ void RobotLink::update(uint32_t nowMs) {
   }
   if (syncing_ && nowMs - syncingSinceMs_ > kSyncingTimeoutMs && !dataAsm_.active()) syncing_ = false;
   if (pairing_ && nowMs - pairingSinceMs_ > kPairingTimeoutMs) pairing_ = false;
-  if (saveDue_ && static_cast<int32_t>(nowMs - saveAtMs_) >= 0) {
-    if (save(*cur_)) {
-      saveDue_ = false;
-      storageError_ = false;
-    } else {
-      storageError_ = true;
-      saveAtMs_ = nowMs + kSaveRetryMs;
-    }
-    publishStatus(true);
+  if (saving_ != SaveKind::None) {
+    const int r = store_.pollWrite();
+    if (r >= 0) finishSave(r == 1, nowMs);
+  } else if (saveDue_ && static_cast<int32_t>(nowMs - saveAtMs_) >= 0) {
+    saveDue_ = false;  // a toggle during the write sets it again
+    startSave(*cur_, SaveKind::Background, 0, 0, nowMs);
   }
   pump();
 }
 
 // ------------------------------------------------------------------ UI --
 bool RobotLink::toggleCompleted(const char* id, uint32_t nowMs) {
+  // A received list is being stored and replaces cur_ when done; a toggle
+  // now would be lost. The write takes well under a second.
+  if (saving_ != SaveKind::None && saving_ != SaveKind::Background) return false;
   if (!cur_->recordToggle(id, unixNowMs(nowMs))) return false;
   ++contentVersion_;
   saveDue_ = true;
@@ -560,6 +535,58 @@ bool RobotLink::save(const TodoState& s) {
     return false;
   }
   return true;
+}
+
+void RobotLink::startSave(const TodoState& s, SaveKind kind, uint8_t tx, uint32_t crc, uint32_t nowMs) {
+  ++stats_.saves;
+  saving_ = kind;
+  savingTx_ = tx;
+  savingCrc_ = crc;
+  const size_t n = todocodec::encode(s, m_.scratch, sizeof(m_.scratch));
+  const int r = n == 0 ? 0 : store_.beginWriteAtomic(todocodec::kFileName, m_.scratch, n);
+  if (r >= 0) finishSave(r == 1, nowMs);  // finished at once (desktop, tests)
+}
+
+void RobotLink::finishSave(bool ok, uint32_t nowMs) {
+  const SaveKind kind = saving_;
+  const uint8_t tx = savingTx_;
+  saving_ = SaveKind::None;
+  if (!ok) ++stats_.saveFailures;
+  switch (kind) {
+    case SaveKind::None:
+      return;
+    case SaveKind::Background:
+      storageError_ = !ok;
+      if (!ok) {
+        saveDue_ = true;
+        saveAtMs_ = nowMs + kSaveRetryMs;
+      }
+      publishStatus(true);
+      return;
+    case SaveKind::ChangesAck:
+      if (!ok) {
+        sendNack(tx, "STORAGE");
+        return;
+      }
+      commitWork(nowMs);
+      sendAck(tx, false);
+      return;
+    case SaveKind::Snapshot:
+    case SaveKind::Delta:
+      if (!ok) {
+        state_ = state_ == LinkState::Idle ? LinkState::Idle : (subscribed_ ? LinkState::Ready : LinkState::Connected);
+        sendNack(tx, "STORAGE");
+        return;
+      }
+      if (kind == SaveKind::Snapshot) ++stats_.snapshots;
+      else ++stats_.deltas;
+      commitWork(nowMs);
+      lastDataValid_ = true;
+      lastDataTx_ = tx;
+      lastDataCrc_ = savingCrc_;
+      sendAck(tx, true);
+      return;
+  }
 }
 
 void RobotLink::publishStatus(bool notify) {

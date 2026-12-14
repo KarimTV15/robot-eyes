@@ -9,6 +9,7 @@
 #include <new>
 
 #include "AmsClient.h"
+#include "AsyncFileStore.h"
 #include "Esp32BleTransport.h"
 #include "Esp32Bench.h"
 #include "Esp32Board.h"
@@ -40,6 +41,7 @@ uint16_t* framebuffer = nullptr;
 // To-do sync (BLE_PROTOCOL.md). Large buffers live in PSRAM.
 re::LittleFsFiles littleFs;
 re::DualSlotStore* todoStore = nullptr;
+re::AsyncFileStore* asyncStore = nullptr;
 re::RobotLink* robotLink = nullptr;
 re::Esp32BleTransport* ble = nullptr;
 re::AmsClient ams;  // the iPhone's music (Apple Media Service)
@@ -67,7 +69,9 @@ void setupTodo() {
     return;
   }
   todoStore = new re::DualSlotStore(littleFs, "/todo", scratch, scratchSize);
-  robotLink = new re::RobotLink(*mem, *todoStore);
+  asyncStore = new re::AsyncFileStore(*todoStore);
+  if (!asyncStore->begin()) Serial.println("[todo] save task missing - list writes block rendering");
+  robotLink = new re::RobotLink(*mem, *asyncStore);
   if (!robotLink->begin(millis(), esp_random()))
     Serial.println("[todo] stored list unreadable - starting empty (old slots kept until next sync)");
   Serial.printf("[todo] %d tasks loaded, revision %u, PSRAM free %u\n", robotLink->state().count,
