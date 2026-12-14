@@ -5,14 +5,20 @@
 #include <esp_heap_caps.h>
 #include <esp_random.h>
 
+#include <new>
+
+#include "Esp32BleTransport.h"
 #include "Esp32Board.h"
 #include "Esp32Platform.h"
+#include "Esp32Storage.h"
 #include "WaveshareBacklight.h"
 #include "WaveshareDisplay.h"
 #include "WaveshareTouch.h"
 #include "app_config.h"
 #include "config.h"
+#include "sync/RobotLink.h"
 #include "system/App.h"
+#include "todo/DualSlotStore.h"
 
 namespace {
 
@@ -25,6 +31,43 @@ re::SerialOutput serialOut;
 re::Esp32SystemInfo* sysInfo = nullptr;
 re::App* app = nullptr;
 uint16_t* framebuffer = nullptr;
+
+// To-do sync (BLE_PROTOCOL.md). Large buffers live in PSRAM.
+re::LittleFsFiles littleFs;
+re::DualSlotStore* todoStore = nullptr;
+re::RobotLink* robotLink = nullptr;
+re::Esp32BleTransport* ble = nullptr;
+
+template <typename T>
+T* psramNew() {
+  void* p = heap_caps_malloc(sizeof(T), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? new (p) T() : nullptr;
+}
+
+// Storage, sync engine and BLE. Failure here never stops the eyes.
+void setupTodo() {
+  if (!littleFs.begin()) {
+    Serial.println("[todo] LittleFS mount failed - tasks will not survive a reboot");
+  } else {
+    Serial.printf("[todo] LittleFS %u / %u bytes used\n", static_cast<unsigned>(littleFs.usedBytes()),
+                  static_cast<unsigned>(littleFs.totalBytes()));
+  }
+  const size_t scratchSize = re::DualSlotStore::kHeaderSize + re::todocodec::maxEncodedSize();
+  auto* scratch = static_cast<uint8_t*>(heap_caps_malloc(scratchSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  auto* mem = psramNew<re::RobotLinkMemory>();
+  if (!scratch || !mem) {
+    Serial.println("[todo] PSRAM allocation failed - to-do list disabled");
+    return;
+  }
+  todoStore = new re::DualSlotStore(littleFs, "/todo", scratch, scratchSize);
+  robotLink = new re::RobotLink(*mem, *todoStore);
+  if (!robotLink->begin(millis(), esp_random()))
+    Serial.println("[todo] stored list unreadable - starting empty (old slots kept until next sync)");
+  Serial.printf("[todo] %d tasks loaded, revision %u, PSRAM free %u\n", robotLink->state().count,
+                static_cast<unsigned>(robotLink->state().revision), ESP.getFreePsram());
+  ble = new re::Esp32BleTransport(*robotLink);
+  if (!ble->begin()) Serial.println("[ble] start failed - list still shown offline");
+}
 
 [[noreturn]] void halt(const char* why) {
   for (;;) {
@@ -67,13 +110,19 @@ void setup() {
   sysInfo = new re::Esp32SystemInfo(framebuffer);
   p.system = sysInfo;
 
+  setupTodo();
+
   app = new re::App(p, framebuffer, esp_random());
+  if (robotLink) app->attachTodo(robotLink);
   app->begin(true);
+  Serial.printf("[mem] heap free %u (min %u), PSRAM free %u\n", ESP.getFreeHeap(), ESP.getMinFreeHeap(),
+                ESP.getFreePsram());
   Serial.println("Type 'help' for commands.");
 }
 
 void loop() {
   while (Serial.available() > 0) app->feedConsoleChar(static_cast<char>(Serial.read()));
+  if (ble) ble->poll(millis());  // BLE events -> RobotLink (non-blocking)
   if (!app->tick()) {
     // Nothing to render right now: yield the CPU (also lowers power in sleep).
     delay(1);
