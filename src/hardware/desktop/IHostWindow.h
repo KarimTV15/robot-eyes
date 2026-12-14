@@ -12,6 +12,7 @@ enum class HostKey : uint8_t {
   Space, Left, Right, Up, Down,
   S, W, D, F, R, N, P, H,
   F1, F12, Escape,
+  T, B, A, X, L, E, M, I,
 };
 
 struct HostEvents {

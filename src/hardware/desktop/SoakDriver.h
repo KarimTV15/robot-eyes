@@ -26,6 +26,7 @@ struct SoakStats {
   uint32_t sleeps = 0;        // times the robot entered SLEEPING
   uint32_t wakes = 0;         // times it left SLEEPING
   uint32_t violations = 0;
+  uint32_t todoVisits = 0;     // times the to-do list was opened
   char firstViolation[160] = {};
 };
 
@@ -60,6 +61,7 @@ class SoakDriver {
   uint32_t actionEnd_ = 0;
   bool active_ = false;
   int lastState_ = -1;
+  bool onTodo_ = false;
   uint32_t stateSince_ = 0;
 };
 

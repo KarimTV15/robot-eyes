@@ -145,6 +145,17 @@ void SoakDriver::step(uint32_t nowMs, DesktopTouch& touch, App& app) {
 }
 
 void SoakDriver::check(uint32_t nowMs, App& app) {
+  // To-do list shown (or a screen transition): the eyes are paused. Check the
+  // list instead and restart the eyes' state timers.
+  const bool todo = app.activeScreen() == ScreenId::Todo;
+  if (todo && !onTodo_) ++stats_.todoVisits;
+  onTodo_ = todo;
+  if (todo || app.inTransition()) {
+    const float sc = app.todo().scroll();
+    if (!std::isfinite(sc) || sc < -400.0f || sc > app.todo().maxScroll() + 400.0f) violation("to-do scroll out of range");
+    stateSince_ = nowMs;
+    return;
+  }
   EyesScreen& eyes = app.eyes();
   const BehaviorController& b = eyes.behavior();
   const int s = static_cast<int>(b.state());

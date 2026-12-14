@@ -41,7 +41,14 @@ void EyesScreen::restart(uint32_t now, bool withBoot) {
 }
 
 void EyesScreen::onEnter(uint32_t now) {
-  if (!started_) restart(now, true);
+  if (!started_) {
+    restart(now, true);
+    return;
+  }
+  // Back from another screen: continue without catching up on missed time.
+  lastUpdateMs_ = now;
+  hasLast_ = false;
+  behavior_.noteInteraction(now);
 }
 
 void EyesScreen::handleTouch(const TouchSample& sample, uint32_t now) {
@@ -50,6 +57,10 @@ void EyesScreen::handleTouch(const TouchSample& sample, uint32_t now) {
   GestureEvent ev;
   while (gestures_.poll(ev)) {
     if (observer_) observer_(ev, observerCtx_);
+    // Swipe right opens the to-do list (only while awake; asleep the touch wakes
+    // the robot first). The eyes still glance in the swipe direction.
+    if (ev.type == GestureType::Swipe && ev.dir == SwipeDir::Right && todoAvailable_ && behavior_.isAwake())
+      nav_ = ScreenId::Todo;
     behavior_.handleGesture(ev, now);
   }
 }

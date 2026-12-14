@@ -12,6 +12,9 @@
 
 namespace re {
 
+// Screens the App can navigate between.
+enum class ScreenId : uint8_t { None = 0, Eyes, Todo };
+
 struct ScreenDebugInfo {
   const char* emotion = "";
   const char* state = "";
@@ -51,6 +54,11 @@ class BaseScreen {
   virtual float backlightLevel() const { return 1.0f; }
   virtual bool wantsLowFrameRate() const { return false; }
   virtual void describe(ScreenDebugInfo& info) const { static_cast<void>(info); }
+
+  // Navigation request raised by a gesture (taken once by the App).
+  virtual ScreenId takeNavigation() { return ScreenId::None; }
+  // Ignore the finger that is still down after a screen change.
+  virtual void suppressInputUntilRelease() {}
 };
 
 }  // namespace re

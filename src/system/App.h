@@ -13,6 +13,8 @@
 #include "../input/TouchTransform.h"
 #include "../screens/EyesScreen.h"
 #include "../screens/ScreenManager.h"
+#include "../screens/TodoScreen.h"
+#include "../sync/RobotLink.h"
 #include "PerformanceMonitor.h"
 #include "SerialConsole.h"
 
@@ -37,6 +39,14 @@ class App {
   // Returns true if a frame was rendered.
   bool tick();
 
+  // Enables the to-do list (swipe right) backed by the given sync engine.
+  // The App calls link->update() every tick. Optional.
+  void attachTodo(RobotLink* link);
+  // Switches screens with the slide transition (also used by the console).
+  bool showScreen(ScreenId id);
+  ScreenId activeScreen() const;
+  bool inTransition() const { return transition_ != Transition::None; }
+
   void feedConsoleChar(char c);
   void executeLine(const char* line);
 
@@ -46,6 +56,7 @@ class App {
   bool showDebug() const { return showDebug_; }
 
   EyesScreen& eyes() { return eyes_; }
+  TodoScreen& todo() { return todo_; }
   const PerformanceMonitor& perf() const { return perf_; }
   Canvas& canvas() { return canvas_; }
   const TouchSample& lastTouch() const { return lastTouch_; }
@@ -55,11 +66,29 @@ class App {
 
  private:
   void drawOverlay();
+  void drawPairing();
+  void runTransition(uint32_t now, uint64_t nowUs);
+  void printTasks();
+  void printBle();
+  int indexOf(ScreenId id) const;
   void applyBacklight();
 
   Platform p_;
   Canvas canvas_;
   EyesScreen eyes_;
+  TodoScreen todo_;
+  RobotLink* link_ = nullptr;
+  int eyesIndex_ = -1;
+  int todoIndex_ = -1;
+
+  enum class Transition : uint8_t { None, Out, In };
+  Transition transition_ = Transition::None;
+  int transitionFrom_ = -1;
+  int transitionTo_ = -1;
+  int transitionDir_ = 1;  // +1: content moves right
+  uint32_t transitionStartMs_ = 0;
+  bool pairingShown_ = false;
+  bool forceNext_ = false;
   ScreenManager screens_;
   PerformanceMonitor perf_;
   SerialConsole console_;

@@ -3,6 +3,9 @@
 #include <cstdio>
 
 #include "config.h"
+#include "../common/Easing.h"
+#include "../ui/Font.h"
+#include "../ui/Painter.h"
 
 namespace re {
 
@@ -12,6 +15,36 @@ const uint16_t kColText = 0xFFFF;
 const uint16_t kColDim = 0x8410;
 
 uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return packRGB565(r, g, b); }
+
+inline uint16_t dimPixel(uint16_t c, uint32_t f) {
+  const uint32_t r = ((c >> 11) & 31) * f >> 8, g = ((c >> 5) & 63) * f >> 8, b = (c & 31) * f >> 8;
+  return static_cast<uint16_t>((r << 11) | (g << 5) | b);
+}
+
+// Shifts the whole frame horizontally by dx pixels and scales its brightness
+// (screen transitions). In place, no extra frame buffer.
+void shiftAndDim(Canvas& c, int dx, float brightness) {
+  const int w = c.width(), h = c.height();
+  const uint32_t f = static_cast<uint32_t>(ease::clamp01(brightness) * 256.0f);
+  const uint16_t bg = packRGB565(cfg::kBackgroundR, cfg::kBackgroundG, cfg::kBackgroundB);
+  if (dx >= w || dx <= -w) {
+    c.fill(bg);
+    return;
+  }
+  for (int y = 0; y < h; ++y) {
+    uint16_t* row = c.data() + static_cast<size_t>(y) * static_cast<size_t>(w);
+    if (dx > 0) {
+      for (int x = w - 1; x >= dx; --x) row[x] = dimPixel(row[x - dx], f);
+      for (int x = 0; x < dx; ++x) row[x] = bg;
+    } else if (dx < 0) {
+      const int s = -dx;
+      for (int x = 0; x < w - s; ++x) row[x] = dimPixel(row[x + s], f);
+      for (int x = w - s; x < w; ++x) row[x] = bg;
+    } else if (f < 256) {
+      for (int x = 0; x < w; ++x) row[x] = dimPixel(row[x], f);
+    }
+  }
+}
 
 void drawCentered(Canvas& c, int y, const char* text, uint16_t color) {
   int w = Canvas::textWidth(text, 1);
@@ -31,7 +64,71 @@ App::App(const Platform& platform, uint16_t* framebuffer, uint32_t seed)
   touchTransform_.mirrorY = cfg::kTouchMirrorY;
   touchTransform_.width = cfg::kDisplayWidth;
   touchTransform_.height = cfg::kDisplayHeight;
-  screens_.add(&eyes_);
+  eyesIndex_ = screens_.add(&eyes_);
+}
+
+void App::attachTodo(RobotLink* link) {
+  link_ = link;
+  todo_.setLink(link);
+  if (link && todoIndex_ < 0) todoIndex_ = screens_.add(&todo_);
+  eyes_.setTodoAvailable(link != nullptr && todoIndex_ >= 0);
+}
+
+int App::indexOf(ScreenId id) const {
+  switch (id) {
+    case ScreenId::Eyes: return eyesIndex_;
+    case ScreenId::Todo: return link_ ? todoIndex_ : -1;
+    default: return -1;
+  }
+}
+
+ScreenId App::activeScreen() const {
+  const int target = transition_ == Transition::Out ? transitionTo_ : screens_.activeIndex();
+  return target == todoIndex_ && todoIndex_ >= 0 ? ScreenId::Todo : ScreenId::Eyes;
+}
+
+bool App::showScreen(ScreenId id) {
+  const int idx = indexOf(id);
+  if (idx < 0 || transition_ != Transition::None) return false;
+  if (idx == screens_.activeIndex()) return true;
+  transitionFrom_ = screens_.activeIndex();
+  transitionTo_ = idx;
+  transitionDir_ = id == ScreenId::Todo ? 1 : -1;
+  transition_ = Transition::Out;
+  transitionStartMs_ = p_.clock->millis();
+  return true;
+}
+
+void App::runTransition(uint32_t now, uint64_t nowUs) {
+  static_cast<void>(nowUs);
+  const float dist = static_cast<float>(cfg::kScreenSlideDistPx);
+  if (transition_ == Transition::Out) {
+    float k = static_cast<float>(now - transitionStartMs_) / static_cast<float>(cfg::kScreenSlideOutMs);
+    if (k >= 1.0f) {
+      screens_.setActive(transitionTo_, now);
+      screens_.active()->suppressInputUntilRelease();
+      transition_ = Transition::In;
+      transitionStartMs_ = now;
+    } else {
+      BaseScreen* s = screens_.active();
+      s->update(now);
+      s->render(canvas_, true);
+      const float e = ease::easeInCubic(k);
+      shiftAndDim(canvas_, static_cast<int>(transitionDir_ * dist * e), 1.0f - e);
+      return;
+    }
+  }
+  float k = static_cast<float>(now - transitionStartMs_) / static_cast<float>(cfg::kScreenSlideInMs);
+  if (k > 1.0f) k = 1.0f;
+  BaseScreen* s = screens_.active();
+  s->update(now);
+  s->render(canvas_, true);
+  const float e = ease::easeOutCubic(k);
+  shiftAndDim(canvas_, static_cast<int>(-transitionDir_ * dist * (1.0f - e)), e);
+  if (k >= 1.0f) {
+    transition_ = Transition::None;
+    forceNext_ = true;
+  }
 }
 
 void App::begin(bool withBoot) {
@@ -62,27 +159,46 @@ bool App::tick() {
   BaseScreen* screen = screens_.active();
   if (!screen) return false;
   const uint32_t now = p_.clock->millis();
+  if (link_) link_->update(now);
 
   if (firstFrame_ || now - lastTouchPollMs_ >= cfg::kTouchPollIntervalMs) {
     lastTouchPollMs_ = now;
     TouchSample s = p_.touch ? touchTransform_.apply(p_.touch->read()) : TouchSample{};
     lastTouch_ = s;
-    screen->handleTouch(s, now);
+    if (transition_ == Transition::None) screen->handleTouch(s, now);
+  }
+  if (transition_ == Transition::None) {
+    const ScreenId nav = screen->takeNavigation();
+    if (nav != ScreenId::None) showScreen(nav);
   }
 
   const uint64_t nowUs = p_.clock->micros();
   if (!firstFrame_ && nowUs < nextFrameUs_) return false;
-  const uint64_t interval = 1000000ULL / (screen->wantsLowFrameRate() ? cfg::kSleepFps : cfg::kTargetFps);
+  const bool lowRate = screen->wantsLowFrameRate() && transition_ == Transition::None;
+  const uint64_t interval = 1000000ULL / (lowRate ? cfg::kSleepFps : cfg::kTargetFps);
   if (firstFrame_ || nowUs - nextFrameUs_ > interval) nextFrameUs_ = nowUs + interval;
   else nextFrameUs_ += interval;
 
   perf_.frameStart(nowUs);
-  screen->update(now);
-  applyBacklight();
-
   const bool overlayOn = showFps_ || showDebug_;
-  const bool force = firstFrame_ || overlayOn || overlayWasOn_;
-  Rect dirty = screen->render(canvas_, force);
+  const bool pairing = link_ && link_->pairingActive();
+  Rect dirty;
+  if (transition_ != Transition::None) {
+    runTransition(now, nowUs);
+    applyBacklight();
+    dirty = canvas_.bounds();
+  } else {
+    screen->update(now);
+    applyBacklight();
+    const bool force = firstFrame_ || overlayOn || overlayWasOn_ || forceNext_ || pairing || pairingShown_;
+    forceNext_ = false;
+    dirty = screen->render(canvas_, force);
+  }
+  if (pairing) {
+    drawPairing();
+    dirty = canvas_.bounds();
+  }
+  pairingShown_ = pairing;
   if (overlayOn) {
     drawOverlay();
     dirty = canvas_.bounds();
@@ -230,10 +346,124 @@ void App::executeLine(const char* line) {
       }
       p_.out->write(showDebug_ ? "OK overlay debug\n" : (showFps_ ? "OK overlay fps\n" : "OK overlay off\n"));
       return;
+    case CommandType::ShowTodo:
+    case CommandType::ShowEyes: {
+      const ScreenId id = cmd.type == CommandType::ShowTodo ? ScreenId::Todo : ScreenId::Eyes;
+      if (indexOf(id) < 0) {
+        p_.out->write("ERR to-do list not available (no sync engine)\n");
+        return;
+      }
+      if (!showScreen(id)) {
+        p_.out->write("ERR screen change in progress\n");
+        return;
+      }
+      p_.out->write(id == ScreenId::Todo ? "OK todo\n" : "OK eyes\n");
+      return;
+    }
+    case CommandType::Tasks:
+      printTasks();
+      return;
+    case CommandType::Ble:
+      printBle();
+      return;
+    case CommandType::Toggle: {
+      if (!link_) {
+        p_.out->write("ERR to-do list not available\n");
+        return;
+      }
+      todo_.refresh();
+      if (!todo_.toggleDisplayed(cmd.index - 1, now)) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "ERR no task %d (there are %d)\n", cmd.index, todo_.displayedTaskCount());
+        p_.out->write(buf);
+        return;
+      }
+      p_.out->write("OK toggled\n");
+      return;
+    }
     default:
       break;
   }
-  if (!screens_.active()->handleCommand(cmd, now, *p_.out)) p_.out->write("ERR command not supported here\n");
+  if (screens_.active()->handleCommand(cmd, now, *p_.out)) return;
+  // Eyes commands while the to-do list is shown: run them and go back to the eyes.
+  if (screens_.active() != &eyes_ && eyes_.handleCommand(cmd, now, *p_.out)) {
+    showScreen(ScreenId::Eyes);
+    return;
+  }
+  p_.out->write("ERR command not supported here\n");
+}
+
+void App::drawPairing() {
+  const uint16_t bg = packRGB565(cfg::kBackgroundR, cfg::kBackgroundG, cfg::kBackgroundB);
+  canvas_.fill(bg);
+  Painter p(canvas_);
+  const Color eye = colorFrom8(cfg::kEyeColorR, cfg::kEyeColorG, cfg::kEyeColorB);
+  const Color text = colorFrom8(cfg::kTodoTextR, cfg::kTodoTextG, cfg::kTodoTextB);
+  const Color dim = colorFrom8(cfg::kTodoDimR, cfg::kTodoDimG, cfg::kTodoDimB);
+  auto center = [this](const Font& f, int baseline, const char* s, Color c, int tracking) {
+    const int w = f.measure(s, tracking);
+    f.draw(canvas_, static_cast<int>(cfg::kDisplayCenterX) - w / 2, baseline, s, c, 255, canvas_.bounds(), tracking);
+  };
+  p.strokeCircle(cfg::kDisplayCenterX, cfg::kDisplayCenterY, cfg::kSafeRadius - 6.0f, 2.0f, eye, 90);
+  center(fontHeading(), 112, "PAIRING", eye, 3);
+  center(fontSmall(), 140, "Enter this code on your iPhone", dim, 0);
+  char code[12];
+  const uint32_t pk = link_ ? link_->passkey() % 1000000u : 0;
+  std::snprintf(code, sizeof(code), "%03u %03u", static_cast<unsigned>(pk / 1000), static_cast<unsigned>(pk % 1000));
+  center(fontDigits(), 214, code, text, 4);
+  center(fontSmall(), 262, "Bluetooth pairing request", dim, 0);
+}
+
+void App::printTasks() {
+  if (!link_) {
+    p_.out->write("ERR to-do list not available\n");
+    return;
+  }
+  todo_.refresh();
+  const TodoState& s = link_->state();
+  char buf[200];
+  std::snprintf(buf, sizeof(buf), "tasks: %d (%d active) | revision %lu | %s\n", s.count, s.activeCount(),
+                static_cast<unsigned long>(s.revision), s.hasSnapshot ? "synchronized list" : "never synchronized");
+  p_.out->write(buf);
+  for (int i = 0; i < todo_.displayedTaskCount(); ++i) {
+    const int k = todo_.displayedTask(i);
+    if (k < 0) break;
+    const TodoTask& t = s.tasks[k];
+    std::snprintf(buf, sizeof(buf), "%3d. [%c] %s%s\n", i + 1, t.completed ? 'x' : ' ', t.title,
+                  t.priority == TaskPriority::High ? "  (!)" : (t.priority == TaskPriority::Low ? "  (low)" : ""));
+    p_.out->write(buf);
+  }
+  if (s.pendingCount > 0) {
+    std::snprintf(buf, sizeof(buf), "%d change(s) waiting for the iPhone\n", s.pendingCount);
+    p_.out->write(buf);
+  }
+}
+
+void App::printBle() {
+  if (!link_) {
+    p_.out->write("ble: not available\n");
+    return;
+  }
+  static const char* const kStates[] = {"idle (advertising)", "connected", "ready", "receiving", "saving"};
+  const RobotLinkStats& st = link_->stats();
+  char buf[220];
+  std::snprintf(buf, sizeof(buf), "ble: %s | sync: %s | ATT MTU %u | time %s\n",
+                kStates[static_cast<int>(link_->linkState())], syncIndicatorName(link_->indicator()),
+                static_cast<unsigned>(link_->attMtu()), link_->hasTime() ? "set" : "unknown");
+  p_.out->write(buf);
+  std::snprintf(buf, sizeof(buf), "store %s | revision %lu | pending %d%s\n", link_->state().storeId,
+                static_cast<unsigned long>(link_->state().revision), link_->state().pendingCount,
+                link_->storageError() ? " | STORAGE ERROR" : "");
+  p_.out->write(buf);
+  std::snprintf(buf, sizeof(buf),
+                "frames in %lu out %lu | messages %lu | snapshots %lu deltas %lu | duplicates %lu | nacks %lu%s%s | "
+                "saves %lu (failed %lu)\n",
+                static_cast<unsigned long>(st.framesIn), static_cast<unsigned long>(st.framesOut),
+                static_cast<unsigned long>(st.messagesIn), static_cast<unsigned long>(st.snapshots),
+                static_cast<unsigned long>(st.deltas), static_cast<unsigned long>(st.duplicates),
+                static_cast<unsigned long>(st.nacks), st.nacks ? " last " : "", st.nacks ? st.lastNack : "",
+                static_cast<unsigned long>(st.saves), static_cast<unsigned long>(st.saveFailures));
+  p_.out->write(buf);
 }
 
 }  // namespace re

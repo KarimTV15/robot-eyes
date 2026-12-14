@@ -35,6 +35,10 @@ class BehaviorController {
   BehaviorState state() const { return state_; }
   uint32_t stateTimeMs(uint32_t now) const { return now - stateStartMs_; }
   uint32_t lastInteractionMs() const { return lastInteractionMs_; }
+  // Counts as interaction (e.g. returning from another screen), so the
+  // robot does not fall asleep right away.
+  void noteInteraction(uint32_t now) { lastInteractionMs_ = now; }
+  bool isAwake() const { return awakeFamily(); }
   float backlightLevel() const { return backlight_; }
   bool isDemoRunning() const { return arb_.sequenceRunning(Priority::Debug) && demo_; }
   // True when nothing visible changes except slow Zzz: render at low FPS.

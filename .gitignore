@@ -25,3 +25,6 @@ app/coverage/
 credentials.json
 .env
 .env.*
+
+# emulator: stored robot task list
+robot_data/

@@ -179,4 +179,43 @@ constexpr uint32_t kRapidTapWindowMs = 1700;
 // Touch follow: finger offset (px from center) that maps to gaze = 1.
 constexpr float kFollowRangePx = 120.0f;
 
+// ------------------------------------------------------ screens & to-do --
+// Swipe right on the eyes opens the to-do list, swipe left returns.
+constexpr uint32_t kScreenSlideOutMs = 130;  // old screen slides out and fades
+constexpr uint32_t kScreenSlideInMs = 170;   // new screen slides in
+constexpr int kScreenSlideDistPx = 60;
+constexpr uint32_t kTodoIdleReturnMs = 60000;  // back to the eyes without touch
+
+// To-do layout (circular 360x360 display).
+constexpr int kTodoHeadingBaseline = 62;
+constexpr int kTodoCountBaseline = 86;
+constexpr int kTodoListTop = 100;      // top of the scrolling list
+constexpr int kTodoListBottom = 296;   // bottom of the scrolling list
+constexpr int kTodoFadePx = 22;        // soft fade at list edges with more content beyond
+constexpr int kTodoListPadding = 4;    // space above the first / below the last card
+constexpr int kTodoRowHeight = 58;
+constexpr int kTodoCardHeight = 50;
+constexpr int kTodoCardLeft = 44;
+constexpr int kTodoCardRight = 316;
+constexpr int kTodoSectionHeight = 36;  // "COMPLETED" divider
+constexpr int kTodoStatusBaseline = 326;
+
+// To-do scrolling and touch.
+constexpr float kTodoFlingFriction = 5.0f;      // velocity decay per second
+constexpr float kTodoMaxFlingPxPerS = 2600.0f;
+constexpr float kTodoOverscrollFactor = 0.35f;  // rubber band strength
+constexpr float kTodoSpringPerS = 14.0f;        // spring back / keyboard scroll speed
+constexpr uint32_t kTodoPressHighlightMs = 70;  // press feedback delay (avoids flashing while scrolling)
+constexpr uint32_t kTodoResortDelayMs = 900;    // a toggled task moves to its section after this
+constexpr uint32_t kTodoCheckAnimMs = 220;
+
+// To-do colors (0..255 RGB).
+constexpr uint8_t kTodoTextR = 232, kTodoTextG = 240, kTodoTextB = 255;
+constexpr uint8_t kTodoDimR = 104, kTodoDimG = 122, kTodoDimB = 150;
+constexpr uint8_t kTodoCardR = 9, kTodoCardG = 20, kTodoCardB = 38;
+constexpr uint8_t kTodoCardPressedR = 18, kTodoCardPressedG = 40, kTodoCardPressedB = 72;
+constexpr uint8_t kPrioHighR = 255, kPrioHighG = 112, kPrioHighB = 92;
+constexpr uint8_t kPrioLowR = 96, kPrioLowG = 110, kPrioLowB = 132;
+constexpr uint8_t kSyncOkR = 70, kSyncOkG = 215, kSyncOkB = 160;
+
 }  // namespace cfg

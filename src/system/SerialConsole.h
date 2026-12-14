@@ -22,6 +22,11 @@ enum class CommandType : uint8_t {
   Status,
   Reset,
   Overlay,
+  ShowTodo,   // todo
+  ShowEyes,   // eyes
+  Tasks,      // tasks: print the robot's task list
+  Ble,        // ble: link status
+  Toggle,     // toggle <n>: complete/reopen task n (as listed by 'tasks')
 };
 
 enum class OverlayMode : uint8_t { Off = 0, Fps, Debug, ToggleFps, ToggleDebug };
@@ -32,6 +37,7 @@ struct Command {
   float x = 0.0f;
   float y = 0.0f;
   OverlayMode overlay = OverlayMode::Off;
+  int index = 0;
 };
 
 // Parses one command line (case-insensitive). Returns false and writes a

@@ -32,7 +32,9 @@
 
 #include "HostWindowFactory.h"
 #include "config.h"
+#include "hardware/desktop/DesktopFileStore.h"
 #include "hardware/desktop/DesktopPlatform.h"
+#include "hardware/desktop/SimBle.h"
 #include "hardware/desktop/SoakDriver.h"
 #include "system/App.h"
 
@@ -51,6 +53,9 @@ struct Options {
   bool seedSet = false;
   int soakSeconds = 0;
   std::string screenshotDir;
+  std::string dataDir = "robot_data";
+  bool todo = true;
+  bool fresh = false;
 };
 
 void printUsage() {
@@ -65,6 +70,9 @@ void printUsage() {
       "  --soak SECONDS    run automated random interactions, check invariants, then exit\n"
       "  --hidden          do not show the window (for --soak)\n"
       "  --screenshots DIR render every emotion / gaze direction to PNG files and exit\n"
+      "  --data DIR        folder for the robot's stored task list (default robot_data)\n"
+      "  --fresh           start with an empty robot (nothing read or written on disk)\n"
+      "  --no-todo         eyes only (no to-do screen, no simulated iPhone)\n"
       "  --help\n");
 }
 
@@ -75,6 +83,9 @@ void printKeys() {
       "Keys:  1 neutral 2 happy 3 sad 4 angry 5 tired 6 surprised 7 love 8 suspicious 9 wink\n"
       "       Space blink | arrows look | S sleep | W wake | D demo | F fps | F1 debug\n"
       "       R reset | N native 1:1 | P/F12 screenshot | H help | Esc quit\n"
+      "To-do: T eyes/to-do | swipe right/left | Up/Down scroll (on the list) | click = complete\n"
+      "       simulated iPhone: B in/out of range | A add task | X complete/reopen a task\n"
+      "       M sample list | L large list | E empty list | I interrupt the next transfer\n"
       "Console: type commands here (e.g. 'emo love', 'look -1 0', 'status', 'help')\n");
 }
 
@@ -111,7 +122,13 @@ bool parseArgs(int argc, char** argv, Options& o) {
       const char* v = next("--screenshots");
       if (!v) return false;
       o.screenshotDir = v;
-    } else if (a == "--help" || a == "-h") {
+    } else if (a == "--data") {
+      const char* v = next("--data");
+      if (!v) return false;
+      o.dataDir = v;
+    } else if (a == "--fresh") o.fresh = true;
+    else if (a == "--no-todo") o.todo = false;
+    else if (a == "--help" || a == "-h") {
       printUsage();
       std::exit(0);
     } else {
@@ -146,6 +163,76 @@ class StdinReader {
  private:
   std::mutex m_;
   std::vector<std::string> lines_;
+};
+
+// Simulated iPhone + BLE link + robot sync engine (same RobotLink code as the
+// ESP32 firmware). Large objects are static: no heap use in the loop.
+struct TodoWorld {
+  explicit TodoWorld(IFileStore& s) : store(s), robot(mem(), s) {}
+  static RobotLinkMemory& mem() {
+    static RobotLinkMemory m;
+    return m;
+  }
+  static SimPhone& phone() {
+    static SimPhone p(0x5EED1234u);
+    return p;
+  }
+  IFileStore& store;
+  RobotLink robot;
+  SimBleLink* link = nullptr;
+  bool phoneInRange = true;
+  uint32_t lastDropMs = 0;
+  uint32_t taskCounter = 0;
+
+  void begin(uint32_t now, uint32_t seed) {
+    static SimBleLink l(robot);  // after robot exists
+    link = &l;
+    if (!robot.begin(now, seed)) std::printf("todo: stored list was unreadable - starting empty\n");
+    phone().loadSample(now);
+  }
+  // Keeps the phone connected while "in range" (the real app reconnects too).
+  void update(uint32_t now) {
+    link->pump(now, 64);
+    const bool wasConnected = phone().connected();
+    phone().update(now);
+    if (wasConnected && !phone().connected()) {
+      lastDropMs = now;
+      std::printf("ble: connection lost\n");
+    }
+    if (phoneInRange && !phone().connected() && now - lastDropMs > 2000) {
+      phone().connect(*link, 185, now);
+      std::printf("ble: iPhone connected\n");
+    }
+  }
+  void toggleRange(uint32_t now) {
+    phoneInRange = !phoneInRange;
+    if (!phoneInRange && phone().connected()) {
+      phone().disconnect(now);
+      lastDropMs = now;
+    }
+    std::printf("ble: iPhone %s\n", phoneInRange ? "in range (connecting...)" : "out of range");
+  }
+  void addTask(uint32_t now) {
+    static const char* const kTitles[] = {"Take out the recycling", "Buy birthday present", "Renew passport",
+                                          "Back up the laptop", "Call grandma", "Order filament",
+                                          "Plan weekend hike", "Return library books"};
+    const TaskPriority prios[] = {TaskPriority::Normal, TaskPriority::High, TaskPriority::Low};
+    const uint32_t k = taskCounter++;
+    phone().addTask(kTitles[k % 8], prios[k % 3], k % 2 ? SimPhone::kEpochBase + now + (k % 4) * 86400000LL : 0, now);
+    std::printf("phone: added '%s'\n", kTitles[k % 8]);
+  }
+  void editTask(uint32_t now) {
+    const PhoneTask* t = phone().pick(taskCounter++ * 2654435761u);
+    if (!t) {
+      std::printf("phone: no task to edit\n");
+      return;
+    }
+    char id[40];
+    std::snprintf(id, sizeof(id), "%s", t->id);
+    const bool done = !t->completed;
+    phone().setCompleted(id, done, now);
+    std::printf("phone: %s '%s'\n", done ? "completed" : "reopened", t->title);
+  }
 };
 
 class NullOutput : public IOutput {
@@ -273,6 +360,21 @@ int main(int argc, char** argv) {
   p.system = &sys;
 
   App app(p, fb.data(), opt.seed);
+
+  // To-do list: robot sync engine + simulated iPhone over a simulated BLE link.
+  static MemoryFileStore memoryStore;
+  std::unique_ptr<DesktopFileStore> diskStore;
+  IFileStore* store = &memoryStore;
+  if (!opt.fresh) {
+    diskStore.reset(new DesktopFileStore(opt.dataDir.c_str()));
+    store = diskStore.get();
+  }
+  std::unique_ptr<TodoWorld> world;
+  if (opt.todo) {
+    world.reset(new TodoWorld(*store));
+    world->begin(clock.millis(), opt.seed);
+    app.attachTodo(&world->robot);
+  }
   app.setShowDebug(opt.debug);
   app.setShowFps(opt.fps);
   app.begin(opt.boot);
@@ -298,6 +400,7 @@ int main(int argc, char** argv) {
     const uint32_t now = clock.millis();
 
     bool quit = false;
+    const bool onTodo = app.activeScreen() == ScreenId::Todo;
     for (int i = 0; i < ev.keyCount; ++i) {
       static const char* kEmo[9] = {"neutral", "happy", "sad", "angry", "tired",
                                     "surprised", "love", "suspicious", "wink"};
@@ -308,10 +411,47 @@ int main(int argc, char** argv) {
       } else {
         switch (k) {
           case HostKey::Space: std::snprintf(cmd, sizeof(cmd), "blink"); break;
-          case HostKey::Left: std::snprintf(cmd, sizeof(cmd), "look -1 0"); break;
-          case HostKey::Right: std::snprintf(cmd, sizeof(cmd), "look 1 0"); break;
-          case HostKey::Up: std::snprintf(cmd, sizeof(cmd), "look 0 -1"); break;
-          case HostKey::Down: std::snprintf(cmd, sizeof(cmd), "look 0 1"); break;
+          case HostKey::Left: std::snprintf(cmd, sizeof(cmd), onTodo ? "eyes" : "look -1 0"); break;
+          case HostKey::Right: if (!onTodo) std::snprintf(cmd, sizeof(cmd), "look 1 0"); break;
+          case HostKey::Up:
+            if (onTodo) app.todo().scrollRows(-1);
+            else std::snprintf(cmd, sizeof(cmd), "look 0 -1");
+            break;
+          case HostKey::Down:
+            if (onTodo) app.todo().scrollRows(1);
+            else std::snprintf(cmd, sizeof(cmd), "look 0 1");
+            break;
+          case HostKey::T:
+            if (world) std::snprintf(cmd, sizeof(cmd), "%s", onTodo ? "eyes" : "todo");
+            else std::printf("to-do disabled (--no-todo)\n");
+            break;
+          case HostKey::B: if (world) world->toggleRange(now); break;
+          case HostKey::A: if (world) world->addTask(now); break;
+          case HostKey::X: if (world) world->editTask(now); break;
+          case HostKey::M:
+            if (world) {
+              TodoWorld::phone().loadSample(now);
+              std::printf("phone: sample list\n");
+            }
+            break;
+          case HostKey::L:
+            if (world) {
+              TodoWorld::phone().loadMany(60, now);
+              std::printf("phone: large list (60 tasks)\n");
+            }
+            break;
+          case HostKey::E:
+            if (world) {
+              TodoWorld::phone().deleteAll(now);
+              std::printf("phone: all tasks deleted\n");
+            }
+            break;
+          case HostKey::I:
+            if (world) {
+              world->link->cutAfter(12);
+              std::printf("ble: the next transfer will be interrupted\n");
+            }
+            break;
           case HostKey::S: std::snprintf(cmd, sizeof(cmd), "sleep"); break;
           case HostKey::W: std::snprintf(cmd, sizeof(cmd), "wake"); break;
           case HostKey::D: std::snprintf(cmd, sizeof(cmd), "demo"); break;
@@ -352,15 +492,21 @@ int main(int argc, char** argv) {
     std::string line;
     while (stdinReader.pop(line)) app.executeLine(line.c_str());
 
+    if (world) world->update(now);
     if (app.tick() && opt.soakSeconds > 0) soak.check(now, app);
 
     if (now - lastTitleMs >= 500) {
       lastTitleMs = now;
       char title[160];
-      std::snprintf(title, sizeof(title), "Robot Eyes Emulator - %s - %s - %.0f FPS%s",
-                    behaviorStateName(app.eyes().behavior().state()),
-                    emotionName(app.eyes().engine().emotion()), app.perf().currentFps(),
-                    host->nativeScale() ? " - 1:1" : "");
+      if (app.activeScreen() == ScreenId::Todo && world)
+        std::snprintf(title, sizeof(title), "Robot Eyes Emulator - to-do - %s - %d tasks - %.0f FPS%s",
+                      syncIndicatorName(world->robot.indicator()), world->robot.state().count,
+                      app.perf().currentFps(), host->nativeScale() ? " - 1:1" : "");
+      else
+        std::snprintf(title, sizeof(title), "Robot Eyes Emulator - %s - %s - %.0f FPS%s",
+                      behaviorStateName(app.eyes().behavior().state()),
+                      emotionName(app.eyes().engine().emotion()), app.perf().currentFps(),
+                      host->nativeScale() ? " - 1:1" : "");
       host->setTitle(title);
     }
 
@@ -399,6 +545,8 @@ int main(int argc, char** argv) {
                 app.perf().maxRenderTimeMs());
     std::printf("  memory (private bytes): start %zu KB, after warm-up %zu KB, end %zu KB\n", memStart / 1024,
                 memAfterWarmup / 1024, memEnd / 1024);
+    std::printf("  to-do list opened %u times | sync: %s\n", s.todoVisits,
+                world ? syncIndicatorName(world->robot.indicator()) : "off");
     std::printf("  invariant violations: %u%s%s\n", s.violations, s.violations ? " - first: " : "",
                 s.firstViolation);
     const bool memOk = memAfterWarmup == 0 || memEnd <= memAfterWarmup + 2 * 1024 * 1024;

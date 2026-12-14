@@ -25,6 +25,14 @@ class EyesScreen : public BaseScreen {
   float backlightLevel() const override { return behavior_.backlightLevel(); }
   bool wantsLowFrameRate() const override { return behavior_.wantsLowFrameRate(); }
   void describe(ScreenDebugInfo& info) const override;
+  ScreenId takeNavigation() override {
+    ScreenId n = nav_;
+    nav_ = ScreenId::None;
+    return n;
+  }
+  void suppressInputUntilRelease() override { gestures_.suppressUntilRelease(); }
+  // Swipe right opens the to-do list when one is available.
+  void setTodoAvailable(bool on) { todoAvailable_ = on; }
 
   // Restart, optionally with the boot animation.
   void restart(uint32_t now, bool withBoot);
@@ -54,6 +62,8 @@ class EyesScreen : public BaseScreen {
   TouchSample lastTouch_;
   void (*observer_)(const GestureEvent&, void*) = nullptr;
   void* observerCtx_ = nullptr;
+  bool todoAvailable_ = false;
+  ScreenId nav_ = ScreenId::None;
 };
 
 bool sameFrame(const FrameState& a, const FrameState& b);

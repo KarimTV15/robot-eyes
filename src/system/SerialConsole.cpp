@@ -49,7 +49,11 @@ const char* commandHelpText() {
          "  fps               frame rate statistics\n"
          "  status            state, emotion, gaze, touch, memory, backlight\n"
          "  reset             reset to neutral, clear debug overrides\n"
-         "  overlay <off|fps|debug>  on-screen overlays\n";
+         "  overlay <off|fps|debug>  on-screen overlays\n"
+         "  todo / eyes       show the to-do list / the eyes\n"
+         "  tasks             print the synchronized task list\n"
+         "  toggle <n>        complete or reopen task n (number from 'tasks')\n"
+         "  ble               Bluetooth link and sync status\n";
 }
 
 bool parseCommand(const char* line, Command& out, char* err, int errLen) {
@@ -128,7 +132,9 @@ bool parseCommand(const char* line, Command& out, char* err, int errLen) {
   static const Simple kSimple[] = {{"blink", CommandType::Blink}, {"sleep", CommandType::Sleep},
                                    {"wake", CommandType::Wake},   {"demo", CommandType::Demo},
                                    {"fps", CommandType::Fps},     {"status", CommandType::Status},
-                                   {"reset", CommandType::Reset}};
+                                   {"reset", CommandType::Reset},   {"todo", CommandType::ShowTodo},
+                                   {"eyes", CommandType::ShowEyes}, {"tasks", CommandType::Tasks},
+                                   {"ble", CommandType::Ble}};
   for (const Simple& s : kSimple) {
     if (eq(cmd, s.name)) {
       if (n != 1) {
@@ -140,6 +146,17 @@ bool parseCommand(const char* line, Command& out, char* err, int errLen) {
       out.type = s.type;
       return true;
     }
+  }
+  if (eq(cmd, "toggle")) {
+    if (!expectArgs(1, "toggle <n>   (task number from 'tasks')")) return false;
+    float v;
+    if (!parseFloat(tok[1], v) || v < 1.0f || v > 999.0f || v != static_cast<float>(static_cast<int>(v))) {
+      setErr(err, errLen, "toggle: n must be a task number from 'tasks', e.g. 'toggle 2'");
+      return false;
+    }
+    out.type = CommandType::Toggle;
+    out.index = static_cast<int>(v);
+    return true;
   }
   if (eq(cmd, "overlay")) {
     if (!expectArgs(1, "overlay <off|fps|debug>")) return false;
