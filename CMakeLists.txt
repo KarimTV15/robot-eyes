@@ -35,6 +35,7 @@ file(GLOB ROBOTEYES_CORE_SOURCES CONFIGURE_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/src/protocol/*.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/todo/*.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/sync/*.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/media/*.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/*.cpp)
 add_library(robot_eyes_core STATIC ${ROBOTEYES_CORE_SOURCES})
 target_include_directories(robot_eyes_core PUBLIC

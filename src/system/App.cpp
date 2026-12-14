@@ -64,37 +64,58 @@ App::App(const Platform& platform, uint16_t* framebuffer, uint32_t seed)
   touchTransform_.mirrorY = cfg::kTouchMirrorY;
   touchTransform_.width = cfg::kDisplayWidth;
   touchTransform_.height = cfg::kDisplayHeight;
-  eyesIndex_ = screens_.add(&eyes_);
+  eyesIndex_ = addScreen(&eyes_, ScreenId::Eyes);
   eyes_.setRenderWorker(p_.worker);
+  menuCtx_.system = p_.system;
+  menuCtx_.perf = &perf_;
+  dashboard_.setContext(&menuCtx_);
+  music_.setContext(&menuCtx_);
+  bluetooth_.setContext(&menuCtx_);
+  device_.setContext(&menuCtx_);
+  addScreen(&dashboard_, ScreenId::Dashboard);
+  addScreen(&music_, ScreenId::Music);
+  addScreen(&bluetooth_, ScreenId::Bluetooth);
+  addScreen(&device_, ScreenId::Device);
+  eyes_.setMenuAvailable(true);
+}
+
+int App::addScreen(BaseScreen* s, ScreenId id) {
+  const int idx = screens_.add(s);
+  if (idx >= 0) ids_[idx] = id;
+  return idx;
 }
 
 void App::attachTodo(RobotLink* link) {
   link_ = link;
+  menuCtx_.link = link;
   todo_.setLink(link);
-  if (link && todoIndex_ < 0) todoIndex_ = screens_.add(&todo_);
-  eyes_.setTodoAvailable(link != nullptr && todoIndex_ >= 0);
+  if (link && todoIndex_ < 0) todoIndex_ = addScreen(&todo_, ScreenId::Todo);
 }
 
+void App::attachMedia(IMediaSource* media) { menuCtx_.media = media; }
+
 int App::indexOf(ScreenId id) const {
-  switch (id) {
-    case ScreenId::Eyes: return eyesIndex_;
-    case ScreenId::Todo: return link_ ? todoIndex_ : -1;
-    default: return -1;
-  }
+  if (id == ScreenId::None) return -1;
+  if (id == ScreenId::Todo && !link_) return -1;
+  for (int i = 0; i < screens_.count(); ++i)
+    if (ids_[i] == id) return i;
+  return -1;
 }
 
 ScreenId App::activeScreen() const {
   const int target = transition_ == Transition::Out ? transitionTo_ : screens_.activeIndex();
-  return target == todoIndex_ && todoIndex_ >= 0 ? ScreenId::Todo : ScreenId::Eyes;
+  return target >= 0 ? ids_[target] : ScreenId::None;
 }
 
-bool App::showScreen(ScreenId id) {
+bool App::showScreen(ScreenId id, int dir) {
   const int idx = indexOf(id);
   if (idx < 0 || transition_ != Transition::None) return false;
   if (idx == screens_.activeIndex()) return true;
   transitionFrom_ = screens_.activeIndex();
   transitionTo_ = idx;
-  transitionDir_ = id == ScreenId::Todo ? 1 : -1;
+  // Deeper: the old screen leaves to the left; back up: to the right.
+  if (dir != 0) transitionDir_ = dir < 0 ? -1 : 1;
+  else transitionDir_ = screenDepth(id) > screenDepth(activeScreen()) ? -1 : 1;
   transition_ = Transition::Out;
   transitionStartMs_ = p_.clock->millis();
   return true;
@@ -170,7 +191,7 @@ bool App::tick() {
   }
   if (transition_ == Transition::None) {
     const ScreenId nav = screen->takeNavigation();
-    if (nav != ScreenId::None) showScreen(nav);
+    if (nav != ScreenId::None) showScreen(nav, screen->navigationDirection());
   }
 
   const uint64_t nowUs = p_.clock->micros();
@@ -348,9 +369,22 @@ void App::executeLine(const char* line) {
       p_.out->write(showDebug_ ? "OK overlay debug\n" : (showFps_ ? "OK overlay fps\n" : "OK overlay off\n"));
       return;
     case CommandType::ShowTodo:
-    case CommandType::ShowEyes: {
-      const ScreenId id = cmd.type == CommandType::ShowTodo ? ScreenId::Todo : ScreenId::Eyes;
-      if (indexOf(id) < 0) {
+    case CommandType::ShowEyes:
+    case CommandType::ShowDashboard:
+    case CommandType::ShowMusic:
+    case CommandType::ShowBluetooth:
+    case CommandType::ShowDevice: {
+      ScreenId id = ScreenId::Eyes;
+      switch (cmd.type) {
+        case CommandType::ShowTodo: id = ScreenId::Todo; break;
+        case CommandType::ShowDashboard: id = ScreenId::Dashboard; break;
+        case CommandType::ShowMusic: id = ScreenId::Music; break;
+        case CommandType::ShowBluetooth: id = ScreenId::Bluetooth; break;
+        case CommandType::ShowDevice: id = ScreenId::Device; break;
+        default: break;
+      }
+      const int idx = indexOf(id);
+      if (idx < 0) {
         p_.out->write("ERR to-do list not available (no sync engine)\n");
         return;
       }
@@ -358,9 +392,14 @@ void App::executeLine(const char* line) {
         p_.out->write("ERR screen change in progress\n");
         return;
       }
-      p_.out->write(id == ScreenId::Todo ? "OK todo\n" : "OK eyes\n");
+      char buf[40];
+      std::snprintf(buf, sizeof(buf), "OK %s\n", screens_.at(idx)->name());
+      p_.out->write(buf);
       return;
     }
+    case CommandType::Media:
+      runMediaCommand(cmd);
+      return;
     case CommandType::Tasks:
       printTasks();
       return;
@@ -406,13 +445,44 @@ void App::drawPairing() {
     f.draw(canvas_, static_cast<int>(cfg::kDisplayCenterX) - w / 2, baseline, s, c, 255, canvas_.bounds(), tracking);
   };
   p.strokeCircle(cfg::kDisplayCenterX, cfg::kDisplayCenterY, cfg::kSafeRadius - 6.0f, 2.0f, eye, 90);
-  center(fontHeading(), 112, "PAIRING", eye, 3);
-  center(fontSmall(), 140, "Enter this code on your iPhone", dim, 0);
+  center(fontHeading(), 112, "KOPPELN", eye, 3);
+  center(fontSmall(), 140, "Diesen Code am iPhone eingeben", dim, 0);
   char code[12];
   const uint32_t pk = link_ ? link_->passkey() % 1000000u : 0;
   std::snprintf(code, sizeof(code), "%03u %03u", static_cast<unsigned>(pk / 1000), static_cast<unsigned>(pk % 1000));
   center(fontDigits(), 214, code, text, 4);
-  center(fontSmall(), 262, "Bluetooth pairing request", dim, 0);
+  center(fontSmall(), 262, "Bluetooth-Kopplungsanfrage", dim, 0);
+}
+
+void App::runMediaCommand(const Command& cmd) {
+  IMediaSource* m = menuCtx_.media;
+  if (!m) {
+    p_.out->write("ERR no media source\n");
+    return;
+  }
+  if (cmd.media != MediaAction::Status) {
+    MediaCommand c = MediaCommand::TogglePlayPause;
+    switch (cmd.media) {
+      case MediaAction::Play: c = MediaCommand::Play; break;
+      case MediaAction::Pause: c = MediaCommand::Pause; break;
+      case MediaAction::Next: c = MediaCommand::NextTrack; break;
+      case MediaAction::Prev: c = MediaCommand::PreviousTrack; break;
+      default: break;
+    }
+    p_.out->write(m->send(c) ? "OK media command sent\n" : "ERR media command not sent (no phone media service)\n");
+    return;
+  }
+  MediaState s;
+  m->snapshot(s);
+  char buf[400];
+  const uint32_t now = p_.clock->millis();
+  std::snprintf(buf, sizeof(buf),
+                "media: source=%s playback=%s rate=%.2f elapsed=%.1f duration=%.1f commands=0x%lx\n"
+                "  player='%s'\n  title='%s'\n  artist='%s'\n  album='%s'\n",
+                mediaSourceStatusName(s.status), playbackStateName(s.playback), static_cast<double>(s.rate),
+                static_cast<double>(s.elapsedAt(now)), static_cast<double>(s.durationSec),
+                static_cast<unsigned long>(s.supportedCommands), s.player, s.title, s.artist, s.album);
+  p_.out->write(buf);
 }
 
 void App::printTasks() {

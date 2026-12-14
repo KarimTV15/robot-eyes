@@ -50,7 +50,9 @@ const char* commandHelpText() {
          "  status            state, emotion, gaze, touch, memory, backlight\n"
          "  reset             reset to neutral, clear debug overrides\n"
          "  overlay <off|fps|debug>  on-screen overlays\n"
-         "  todo / eyes       show the to-do list / the eyes\n"
+         "  eyes / dash       show the eyes / the dashboard\n"
+         "  todo / music / bt / device   show a dashboard section\n"
+         "  media [play|pause|toggle|next|prev]  phone music status or command\n"
          "  tasks             print the synchronized task list\n"
          "  toggle <n>        complete or reopen task n (number from 'tasks')\n"
          "  ble               Bluetooth link and sync status\n";
@@ -134,7 +136,9 @@ bool parseCommand(const char* line, Command& out, char* err, int errLen) {
                                    {"fps", CommandType::Fps},     {"status", CommandType::Status},
                                    {"reset", CommandType::Reset},   {"todo", CommandType::ShowTodo},
                                    {"eyes", CommandType::ShowEyes}, {"tasks", CommandType::Tasks},
-                                   {"ble", CommandType::Ble}};
+                                   {"ble", CommandType::Ble},       {"dash", CommandType::ShowDashboard},
+                                   {"music", CommandType::ShowMusic}, {"bt", CommandType::ShowBluetooth},
+                                   {"device", CommandType::ShowDevice}};
   for (const Simple& s : kSimple) {
     if (eq(cmd, s.name)) {
       if (n != 1) {
@@ -156,6 +160,24 @@ bool parseCommand(const char* line, Command& out, char* err, int errLen) {
     }
     out.type = CommandType::Toggle;
     out.index = static_cast<int>(v);
+    return true;
+  }
+  if (eq(cmd, "media")) {
+    out.type = CommandType::Media;
+    if (n == 1) return true;
+    if (n != 2) {
+      setErr(err, errLen, "usage: media [play|pause|toggle|next|prev]");
+      return false;
+    }
+    if (eq(tok[1], "play")) out.media = MediaAction::Play;
+    else if (eq(tok[1], "pause")) out.media = MediaAction::Pause;
+    else if (eq(tok[1], "toggle")) out.media = MediaAction::Toggle;
+    else if (eq(tok[1], "next")) out.media = MediaAction::Next;
+    else if (eq(tok[1], "prev")) out.media = MediaAction::Prev;
+    else {
+      setErr(err, errLen, "usage: media [play|pause|toggle|next|prev]");
+      return false;
+    }
     return true;
   }
   if (eq(cmd, "overlay")) {

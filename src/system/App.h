@@ -12,7 +12,11 @@
 #include "../common/ITouch.h"
 #include "../common/IWorker.h"
 #include "../input/TouchTransform.h"
+#include "../media/Media.h"
+#include "../screens/DashboardScreen.h"
 #include "../screens/EyesScreen.h"
+#include "../screens/InfoScreens.h"
+#include "../screens/MusicScreen.h"
 #include "../screens/ScreenManager.h"
 #include "../screens/TodoScreen.h"
 #include "../sync/RobotLink.h"
@@ -41,11 +45,15 @@ class App {
   // Returns true if a frame was rendered.
   bool tick();
 
-  // Enables the to-do list (swipe right) backed by the given sync engine.
-  // The App calls link->update() every tick. Optional.
+  // Enables the to-do list (a dashboard section) backed by the given sync
+  // engine. The App calls link->update() every tick. Optional.
   void attachTodo(RobotLink* link);
+  // Phone music for the music section (AMS on the ESP32, simulation on the
+  // desktop). Optional; without it the section says no media is available.
+  void attachMedia(IMediaSource* media);
   // Switches screens with the slide transition (also used by the console).
-  bool showScreen(ScreenId id);
+  // dir: -1 the old screen leaves to the left, +1 to the right, 0 = by depth.
+  bool showScreen(ScreenId id, int dir = 0);
   ScreenId activeScreen() const;
   bool inTransition() const { return transition_ != Transition::None; }
 
@@ -61,6 +69,8 @@ class App {
 
   EyesScreen& eyes() { return eyes_; }
   TodoScreen& todo() { return todo_; }
+  DashboardScreen& dashboard() { return dashboard_; }
+  MusicScreen& music() { return music_; }
   const PerformanceMonitor& perf() const { return perf_; }
   Canvas& canvas() { return canvas_; }
   const TouchSample& lastTouch() const { return lastTouch_; }
@@ -74,14 +84,22 @@ class App {
   void runTransition(uint32_t now, uint64_t nowUs);
   void printTasks();
   void printBle();
+  void runMediaCommand(const Command& cmd);
   int indexOf(ScreenId id) const;
+  int addScreen(BaseScreen* s, ScreenId id);
   void applyBacklight();
 
   Platform p_;
   Canvas canvas_;
   EyesScreen eyes_;
   TodoScreen todo_;
+  DashboardScreen dashboard_;
+  MusicScreen music_;
+  BluetoothScreen bluetooth_;
+  DeviceScreen device_;
+  MenuContext menuCtx_;
   RobotLink* link_ = nullptr;
+  ScreenId ids_[ScreenManager::kMaxScreens] = {};
   int eyesIndex_ = -1;
   int todoIndex_ = -1;
 

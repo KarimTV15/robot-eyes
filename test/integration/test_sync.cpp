@@ -139,7 +139,7 @@ TEST_CASE("integration", sync_initial_snapshot) {
   // the UTF-8 title made it through intact
   bool cafe = false;
   for (int i = 0; i < w->robot->state().count; ++i)
-    cafe |= std::strcmp(w->robot->state().tasks[i].title, "Meet Tom at the caf\xC3\xA9") == 0;
+    cafe |= std::strcmp(w->robot->state().tasks[i].title, "Mit Tom im Caf\xC3\xA9 treffen") == 0;
   CHECK(cafe);
 }
 

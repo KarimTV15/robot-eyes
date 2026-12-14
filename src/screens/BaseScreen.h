@@ -1,5 +1,5 @@
-// Screen interface. Only EyesScreen exists today; the interface is the
-// extension point for future screens (to-do, music, notifications, ...).
+// Screen interface: the eyes, the dashboard and its sections (music, tasks,
+// Bluetooth, device status) all implement it.
 #pragma once
 
 #include <cstdint>
@@ -13,7 +13,12 @@
 namespace re {
 
 // Screens the App can navigate between.
-enum class ScreenId : uint8_t { None = 0, Eyes, Todo };
+enum class ScreenId : uint8_t { None = 0, Eyes, Dashboard, Todo, Music, Bluetooth, Device };
+
+// How deep a screen sits: eyes (0) -> dashboard (1) -> sections (2).
+inline int screenDepth(ScreenId id) {
+  return id == ScreenId::Eyes ? 0 : (id == ScreenId::Dashboard ? 1 : 2);
+}
 
 struct ScreenDebugInfo {
   const char* emotion = "";
@@ -57,6 +62,9 @@ class BaseScreen {
 
   // Navigation request raised by a gesture (taken once by the App).
   virtual ScreenId takeNavigation() { return ScreenId::None; }
+  // Slide direction for the navigation just taken: -1 = content moves left,
+  // +1 = right, 0 = the App decides from the screen depth.
+  virtual int navigationDirection() const { return 0; }
   // Ignore the finger that is still down after a screen change.
   virtual void suppressInputUntilRelease() {}
 };

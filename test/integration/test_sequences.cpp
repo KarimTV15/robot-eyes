@@ -142,13 +142,14 @@ TEST_CASE("integration", touch_movement_gaze_follows) {
 }
 
 TEST_CASE("integration", swipe_looks_in_direction) {
+  // Vertical swipes stay on the eyes (left/right open the dashboard).
   test::SimHarness h(27);
-  h.dragTo(260, 180, 120, 180, 160);
+  h.dragTo(180, 260, 180, 120, 160);
   h.release();
   h.run(200);
-  CHECK(h.engine().gazeTarget().x < -0.9f);
+  CHECK(h.engine().gazeTarget().y < -0.9f);
   h.run(cfg::kSwipeLookMs + 400);
-  CHECK(std::fabs(h.engine().gazeTarget().x) < 0.1f);
+  CHECK(std::fabs(h.engine().gazeTarget().y) < 0.1f);
 }
 
 TEST_CASE("integration", idle_to_sleep) {

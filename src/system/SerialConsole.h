@@ -27,7 +27,14 @@ enum class CommandType : uint8_t {
   Tasks,      // tasks: print the robot's task list
   Ble,        // ble: link status
   Toggle,     // toggle <n>: complete/reopen task n (as listed by 'tasks')
+  ShowDashboard,  // dash
+  ShowMusic,      // music
+  ShowBluetooth,  // bt
+  ShowDevice,     // device
+  Media,          // media [play|pause|toggle|next|prev]: status or command
 };
+
+enum class MediaAction : uint8_t { Status = 0, Play, Pause, Toggle, Next, Prev };
 
 enum class OverlayMode : uint8_t { Off = 0, Fps, Debug, ToggleFps, ToggleDebug };
 
@@ -38,6 +45,7 @@ struct Command {
   float y = 0.0f;
   OverlayMode overlay = OverlayMode::Off;
   int index = 0;
+  MediaAction media = MediaAction::Status;
 };
 
 // Parses one command line (case-insensitive). Returns false and writes a

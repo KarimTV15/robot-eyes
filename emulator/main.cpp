@@ -38,6 +38,7 @@
 #include "hardware/desktop/SoakDriver.h"
 #include "hardware/desktop/WsBridge.h"
 #include "system/App.h"
+#include "media/SimMediaSource.h"
 
 using namespace re;
 
@@ -92,7 +93,11 @@ void printKeys() {
       "Keys:  1 neutral 2 happy 3 sad 4 angry 5 tired 6 surprised 7 love 8 suspicious 9 wink\n"
       "       Space blink | arrows look | S sleep | W wake | D demo | F fps | F1 debug\n"
       "       R reset | N native 1:1 | P/F12 screenshot | H help | Esc quit\n"
-      "To-do: T eyes/to-do | swipe right/left | Up/Down scroll (on the list) | click = complete\n"
+      "Menu:  swipe left/right on the eyes = dashboard | G eyes/dashboard | T tasks | O music\n"
+      "       C Bluetooth | V device | Left/Right (on a menu screen) back | Up/Down scroll the list\n"
+      "Music (SIMULATION, not iPhone data): J play/pause | U next | Q previous | Y next test track\n"
+      "       Z simulated phone music on/off\n"
+      "To-do: click a task = complete / reopen\n"
       "       simulated iPhone: B in/out of range | A add task | X complete/reopen a task\n"
       "       M sample list | L large list | E empty list | I interrupt the next transfer\n"
       "Web app: connects to the virtual BLE robot (ws://127.0.0.1:8765); while it is attached the\n"
@@ -524,6 +529,9 @@ int main(int argc, char** argv) {
     world->begin(clock.millis(), opt.seed, opt.phone, opt.wsPort);
     app.attachTodo(&world->robot);
   }
+  // Phone music: always the clearly labelled simulation on the desktop.
+  static SimMediaSource simMedia;
+  app.attachMedia(&simMedia);
   app.setShowDebug(opt.debug);
   app.setShowFps(opt.fps);
   app.begin(opt.boot);
@@ -559,7 +567,10 @@ int main(int argc, char** argv) {
     const uint32_t now = clock.millis();
 
     bool quit = false;
-    const bool onTodo = app.activeScreen() == ScreenId::Todo;
+    const ScreenId active = app.activeScreen();
+    const bool onTodo = active == ScreenId::Todo;
+    const bool onEyes = active == ScreenId::Eyes;
+    const char* back = active == ScreenId::Dashboard ? "eyes" : "dash";
     for (int i = 0; i < ev.keyCount; ++i) {
       static const char* kEmo[9] = {"neutral", "happy", "sad", "angry", "tired",
                                     "surprised", "love", "suspicious", "wink"};
@@ -570,19 +581,34 @@ int main(int argc, char** argv) {
       } else {
         switch (k) {
           case HostKey::Space: std::snprintf(cmd, sizeof(cmd), "blink"); break;
-          case HostKey::Left: std::snprintf(cmd, sizeof(cmd), onTodo ? "eyes" : "look -1 0"); break;
-          case HostKey::Right: if (!onTodo) std::snprintf(cmd, sizeof(cmd), "look 1 0"); break;
+          case HostKey::Left: std::snprintf(cmd, sizeof(cmd), "%s", onEyes ? "look -1 0" : back); break;
+          case HostKey::Right: std::snprintf(cmd, sizeof(cmd), "%s", onEyes ? "look 1 0" : back); break;
           case HostKey::Up:
             if (onTodo) app.todo().scrollRows(-1);
-            else std::snprintf(cmd, sizeof(cmd), "look 0 -1");
+            else if (onEyes) std::snprintf(cmd, sizeof(cmd), "look 0 -1");
             break;
           case HostKey::Down:
             if (onTodo) app.todo().scrollRows(1);
-            else std::snprintf(cmd, sizeof(cmd), "look 0 1");
+            else if (onEyes) std::snprintf(cmd, sizeof(cmd), "look 0 1");
             break;
           case HostKey::T:
-            if (world) std::snprintf(cmd, sizeof(cmd), "%s", onTodo ? "eyes" : "todo");
+            if (world) std::snprintf(cmd, sizeof(cmd), "%s", onTodo ? "dash" : "todo");
             else std::printf("to-do disabled (--no-todo)\n");
+            break;
+          case HostKey::G: std::snprintf(cmd, sizeof(cmd), "%s", onEyes ? "dash" : "eyes"); break;
+          case HostKey::O: std::snprintf(cmd, sizeof(cmd), "music"); break;
+          case HostKey::C: std::snprintf(cmd, sizeof(cmd), "bt"); break;
+          case HostKey::V: std::snprintf(cmd, sizeof(cmd), "device"); break;
+          case HostKey::J: std::snprintf(cmd, sizeof(cmd), "media toggle"); break;
+          case HostKey::U: std::snprintf(cmd, sizeof(cmd), "media next"); break;
+          case HostKey::Q: std::snprintf(cmd, sizeof(cmd), "media prev"); break;
+          case HostKey::Y:
+            simMedia.nextVariant();
+            std::printf("simulated music: test track %d of %d\n", simMedia.trackIndex() + 1, SimMediaSource::trackCount());
+            break;
+          case HostKey::Z:
+            simMedia.setConnected(!simMedia.connected());
+            std::printf("simulated music: %s\n", simMedia.connected() ? "on" : "off (no phone media)");
             break;
           case HostKey::B: if (world) world->toggleRange(now); break;
           case HostKey::A: if (world) world->addTask(now); break;
@@ -672,12 +698,20 @@ int main(int argc, char** argv) {
     if (!scriptedSwipe.active && commandFile.pop(line, now)) execute(line);
 
     if (world) world->update(now);
+    simMedia.update(now);
     if (app.tick() && opt.soakSeconds > 0) soak.check(now, app);
 
     if (now - lastTitleMs >= 500) {
       lastTitleMs = now;
       char title[160];
-      if (app.activeScreen() == ScreenId::Todo && world)
+      if (app.activeScreen() != ScreenId::Eyes && app.activeScreen() != ScreenId::Todo)
+        std::snprintf(title, sizeof(title), "Robot Eyes Emulator - %s - %.0f FPS%s",
+                      app.activeScreen() == ScreenId::Dashboard ? "dashboard"
+                      : app.activeScreen() == ScreenId::Music   ? "music (simulation)"
+                      : app.activeScreen() == ScreenId::Bluetooth ? "bluetooth"
+                                                                  : "device",
+                      app.perf().currentFps(), host->nativeScale() ? " - 1:1" : "");
+      else if (app.activeScreen() == ScreenId::Todo && world)
         std::snprintf(title, sizeof(title), "Robot Eyes Emulator - to-do - %s - %d tasks - %.0f FPS%s",
                       syncIndicatorName(world->robot.indicator()), world->robot.state().count,
                       app.perf().currentFps(), host->nativeScale() ? " - 1:1" : "");
@@ -724,7 +758,7 @@ int main(int argc, char** argv) {
                 app.perf().maxRenderTimeMs());
     std::printf("  memory (private bytes): start %zu KB, after warm-up %zu KB, end %zu KB\n", memStart / 1024,
                 memAfterWarmup / 1024, memEnd / 1024);
-    std::printf("  to-do list opened %u times | sync: %s\n", s.todoVisits,
+    std::printf("  menu screens opened %u times, to-do list %u times | sync: %s\n", s.menuVisits, s.todoVisits,
                 world ? syncIndicatorName(world->robot.indicator()) : "off");
     std::printf("  invariant violations: %u%s%s\n", s.violations, s.violations ? " - first: " : "",
                 s.firstViolation);

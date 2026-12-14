@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "../../common/Random.h"
+#include "../../screens/BaseScreen.h"
 #include "DesktopPlatform.h"
 
 namespace re {
@@ -27,6 +28,7 @@ struct SoakStats {
   uint32_t wakes = 0;         // times it left SLEEPING
   uint32_t violations = 0;
   uint32_t todoVisits = 0;     // times the to-do list was opened
+  uint32_t menuVisits = 0;     // dashboard / section screens entered
   char firstViolation[160] = {};
 };
 
@@ -62,6 +64,7 @@ class SoakDriver {
   bool active_ = false;
   int lastState_ = -1;
   bool onTodo_ = false;
+  ScreenId lastScreen_ = ScreenId::Eyes;
   uint32_t stateSince_ = 0;
 };
 

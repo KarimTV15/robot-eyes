@@ -180,16 +180,19 @@ constexpr uint32_t kRapidTapWindowMs = 1700;
 constexpr float kFollowRangePx = 120.0f;
 
 // ------------------------------------------------------ screens & to-do --
-// Swipe right on the eyes opens the to-do list, swipe left returns.
-constexpr uint32_t kScreenSlideOutMs = 130;  // old screen slides out and fades
-constexpr uint32_t kScreenSlideInMs = 170;   // new screen slides in
+// A swipe left or right on the eyes opens the dashboard; on the dashboard
+// and its sections a horizontal swipe goes one level back.
+constexpr uint32_t kScreenSlideOutMs = 110;  // old screen slides out and fades
+constexpr uint32_t kScreenSlideInMs = 150;   // new screen slides in
 constexpr int kScreenSlideDistPx = 60;
 constexpr uint32_t kTodoIdleReturnMs = 60000;  // back to the eyes without touch
+constexpr uint32_t kMenuIdleReturnMs = 60000;  // dashboard screens: back to the eyes
+constexpr uint32_t kMenuTapMaxMs = 700;        // menu buttons: longer press is no tap
+constexpr uint32_t kMenuPressFeedbackMs = 40;  // pressed look after this long
 
 // To-do layout (circular 360x360 display).
-constexpr int kTodoHeadingBaseline = 62;
-constexpr int kTodoCountBaseline = 86;
-constexpr int kTodoListTop = 100;      // top of the scrolling list
+// The header (back pill, "Aufgaben", count) is ui::drawSectionHeader.
+constexpr int kTodoListTop = 112;      // top of the scrolling list
 constexpr int kTodoListBottom = 296;   // bottom of the scrolling list
 constexpr int kTodoFadePx = 22;        // soft fade at list edges with more content beyond
 constexpr int kTodoListPadding = 4;    // space above the first / below the last card
@@ -197,7 +200,7 @@ constexpr int kTodoRowHeight = 58;
 constexpr int kTodoCardHeight = 50;
 constexpr int kTodoCardLeft = 44;
 constexpr int kTodoCardRight = 316;
-constexpr int kTodoSectionHeight = 36;  // "COMPLETED" divider
+constexpr int kTodoSectionHeight = 36;  // "ERLEDIGT" divider
 constexpr int kTodoStatusBaseline = 326;
 
 // To-do scrolling and touch.

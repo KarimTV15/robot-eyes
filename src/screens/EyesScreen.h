@@ -31,8 +31,9 @@ class EyesScreen : public BaseScreen {
     return n;
   }
   void suppressInputUntilRelease() override { gestures_.suppressUntilRelease(); }
-  // Swipe right opens the to-do list when one is available.
-  void setTodoAvailable(bool on) { todoAvailable_ = on; }
+  // A swipe left or right opens the dashboard when it is available.
+  void setMenuAvailable(bool on) { menuAvailable_ = on; }
+  int navigationDirection() const override { return navDir_; }
 
   // Restart, optionally with the boot animation.
   void restart(uint32_t now, bool withBoot);
@@ -63,7 +64,8 @@ class EyesScreen : public BaseScreen {
   TouchSample lastTouch_;
   void (*observer_)(const GestureEvent&, void*) = nullptr;
   void* observerCtx_ = nullptr;
-  bool todoAvailable_ = false;
+  bool menuAvailable_ = false;
+  int navDir_ = 0;
   ScreenId nav_ = ScreenId::None;
 };
 

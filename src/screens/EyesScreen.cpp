@@ -57,10 +57,14 @@ void EyesScreen::handleTouch(const TouchSample& sample, uint32_t now) {
   GestureEvent ev;
   while (gestures_.poll(ev)) {
     if (observer_) observer_(ev, observerCtx_);
-    // Swipe right opens the to-do list (only while awake; asleep the touch wakes
-    // the robot first). The eyes still glance in the swipe direction.
-    if (ev.type == GestureType::Swipe && ev.dir == SwipeDir::Right && todoAvailable_ && behavior_.isAwake())
-      nav_ = ScreenId::Todo;
+    // A swipe left or right opens the dashboard (only while awake; asleep the
+    // touch wakes the robot first). The eyes still glance in the swipe
+    // direction while the screen slides away with the finger.
+    if (ev.type == GestureType::Swipe && (ev.dir == SwipeDir::Right || ev.dir == SwipeDir::Left) &&
+        menuAvailable_ && behavior_.isAwake()) {
+      nav_ = ScreenId::Dashboard;
+      navDir_ = ev.dir == SwipeDir::Right ? 1 : -1;
+    }
     behavior_.handleGesture(ev, now);
   }
 }

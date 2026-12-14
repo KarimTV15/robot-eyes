@@ -166,6 +166,15 @@ class Win32HostWindow : public IHostWindow {
       case 'M': return HostKey::M;
       case 'I': return HostKey::I;
       case 'K': return HostKey::K;
+      case 'G': return HostKey::G;
+      case 'O': return HostKey::O;
+      case 'C': return HostKey::C;
+      case 'V': return HostKey::V;
+      case 'J': return HostKey::J;
+      case 'U': return HostKey::U;
+      case 'Q': return HostKey::Q;
+      case 'Y': return HostKey::Y;
+      case 'Z': return HostKey::Z;
       case VK_F1: return HostKey::F1;
       case VK_F12: return HostKey::F12;
       case VK_ESCAPE: return HostKey::Escape;

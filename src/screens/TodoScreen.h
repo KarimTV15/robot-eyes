@@ -1,5 +1,6 @@
-// The robot's to-do list: the last synchronized tasks, designed for the
-// round 360x360 display. Reads from RobotLink (which owns the data and the
+// The robot's to-do list ("Aufgaben"): the last synchronized tasks, designed
+// for the round 360x360 display. A dashboard section: the "Übersicht" pill
+// or a horizontal swipe goes back to the dashboard. Reads from RobotLink (which owns the data and the
 // synchronization); tapping a task completes / reopens it.
 #pragma once
 
@@ -7,6 +8,7 @@
 
 #include "../sync/RobotLink.h"
 #include "../ui/Painter.h"
+#include "../ui/Theme.h"
 #include "BaseScreen.h"
 #include "protocol_config.h"
 
@@ -31,6 +33,7 @@ class TodoScreen : public BaseScreen {
     nav_ = ScreenId::None;
     return n;
   }
+  int navigationDirection() const override { return navDir_; }
   void suppressInputUntilRelease() override { suppress_ = true; }
 
   // Rebuilds the list if the data changed (also when the screen is hidden).
@@ -71,6 +74,8 @@ class TodoScreen : public BaseScreen {
 
   RobotLink* link_ = nullptr;
   ScreenId nav_ = ScreenId::None;
+  int navDir_ = 0;
+  bool backDown_ = false;  // finger went down on the "Übersicht" pill
 
   // rows in display order
   Row rows_[proto::kMaxTasks + 1] = {};

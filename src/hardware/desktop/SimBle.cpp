@@ -222,27 +222,27 @@ void SimPhone::loadSample(uint32_t nowMs) {
   deleteAll(nowMs);
   const int64_t day = 24LL * 3600 * 1000;
   const int64_t now = unixNow(nowMs);
-  addTask("Buy groceries", TaskPriority::High, now + 3 * 3600 * 1000, nowMs);
-  addTask("Finish robot enclosure", TaskPriority::High, 0, nowMs);
-  addTask("Call the dentist", TaskPriority::Normal, now + day, nowMs);
-  addTask("Water the plants", TaskPriority::Normal, 0, nowMs);
-  addTask("Meet Tom at the café", TaskPriority::Normal, now + 2 * day, nowMs);
-  addTask("Book train tickets", TaskPriority::Low, now + 6 * day, nowMs);
-  addTask("Sort photos from the summer trip to the mountains", TaskPriority::Low, 0, nowMs);
-  int k = addTask("Pay electricity bill", TaskPriority::Normal, 0, nowMs);
+  addTask("Einkaufen gehen", TaskPriority::High, now + 3 * 3600 * 1000, nowMs);
+  addTask("Robotergehäuse fertig drucken", TaskPriority::High, 0, nowMs);
+  addTask("Zahnarzt anrufen", TaskPriority::Normal, now + day, nowMs);
+  addTask("Pflanzen gießen", TaskPriority::Normal, 0, nowMs);
+  addTask("Mit Tom im Café treffen", TaskPriority::Normal, now + 2 * day, nowMs);
+  addTask("Zugtickets buchen", TaskPriority::Low, now + 6 * day, nowMs);
+  addTask("Fotos vom Sommerurlaub in den Bergen sortieren", TaskPriority::Low, 0, nowMs);
+  int k = addTask("Stromrechnung bezahlen", TaskPriority::Normal, 0, nowMs);
   if (k >= 0) setCompleted(tasks_[k].id, true, nowMs);
-  k = addTask("Reply to emails", TaskPriority::Normal, 0, nowMs);
+  k = addTask("E-Mails beantworten", TaskPriority::Normal, 0, nowMs);
   if (k >= 0) setCompleted(tasks_[k].id, true, nowMs);
 }
 
 void SimPhone::loadMany(int n, uint32_t nowMs) {
   deleteAll(nowMs);
   compactTombstones();
-  static const char* const kWords[] = {"Check", "Order", "Clean", "Plan", "Fix", "Write", "Read", "Prepare"};
-  static const char* const kThings[] = {"garage", "invoices", "bike", "newsletter", "printer", "notes", "slides", "garden"};
+  static const char* const kWords[] = {"Prüfen", "Bestellen", "Putzen", "Planen", "Reparieren", "Schreiben", "Lesen", "Vorbereiten"};
+  static const char* const kThings[] = {"Garage", "Rechnungen", "Fahrrad", "Newsletter", "Drucker", "Notizen", "Folien", "Garten"};
   for (int i = 0; i < n; ++i) {
     char title[64];
-    std::snprintf(title, sizeof(title), "%s the %s #%d", kWords[i % 8], kThings[(i / 8) % 8], i + 1);
+    std::snprintf(title, sizeof(title), "%s: %s #%d", kThings[(i / 8) % 8], kWords[i % 8], i + 1);
     int k = addTask(title, static_cast<TaskPriority>(i % 3), 0, nowMs);
     if (k >= 0 && i % 5 == 4) setCompleted(tasks_[k].id, true, nowMs);
   }

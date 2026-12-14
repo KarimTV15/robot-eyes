@@ -1,4 +1,5 @@
 #include "SoakDriver.h"
+#include "../../screens/DashboardScreen.h"
 
 #include <cmath>
 #include <cstdio>
@@ -33,13 +34,24 @@ void SoakDriver::startAction(uint32_t now, App& app) {
   randomPoint(x, y);
   uint32_t end = 0;
   float pick = rng_.next01();
-  // Navigation tour: every 7th action swipes right (opens the to-do list);
-  // while the list is shown, actions scroll it, tap rows or swipe back left.
-  const bool onList = app.activeScreen() == ScreenId::Todo;
-  const bool tour = (stats_.actions % 7) == 0 && !onList;
+  // Navigation tour: every 7th action on the eyes swipes left or right (opens
+  // the dashboard); there actions open sections or go back, the list is
+  // scrolled and tapped, the other sections get taps and back swipes.
+  const ScreenId screen = app.activeScreen();
+  const bool onEyes = screen == ScreenId::Eyes;
+  const bool onList = screen == ScreenId::Todo;
+  const bool onDash = screen == ScreenId::Dashboard;
+  const bool tour = (stats_.actions % 7) == 0 && onEyes;
+  if (onDash && pick < 0.55f) {  // open a section by tapping its tile
+    const Rect r = DashboardScreen::tileRect(static_cast<ui::Section>(rng_.rangeInt(0, ui::kSectionCount - 1)));
+    x = (r.x0 + r.x1) / 2 + rng_.rangeInt(-20, 20);
+    y = (r.y0 + r.y1) / 2 + rng_.rangeInt(-15, 15);
+    pick = 0.0f;  // tap below
+  }
 
-  if (tour || (onList && pick < 0.25f)) {  // horizontal navigation swipe
-    const int dir = onList ? -1 : 1;  // left = back to the eyes, right = list
+  if (tour || (!onEyes && !onDash && !onList && pick >= 0.6f) || (onList && pick < 0.25f) ||
+      (onDash && pick >= 0.8f)) {  // horizontal navigation swipe
+    const int dir = rng_.next01() < 0.5f ? -1 : 1;
     const int len = rng_.rangeInt(110, 160);
     const uint32_t dur = rng_.rangeU32(140, 300);
     x = static_cast<int>(cfg::kDisplayCenterX) - dir * len / 2;
@@ -172,10 +184,13 @@ void SoakDriver::step(uint32_t nowMs, DesktopTouch& touch, App& app) {
 void SoakDriver::check(uint32_t nowMs, App& app) {
   // To-do list shown (or a screen transition): the eyes are paused. Check the
   // list instead and restart the eyes' state timers.
-  const bool todo = app.activeScreen() == ScreenId::Todo;
+  const ScreenId screen = app.activeScreen();
+  const bool todo = screen == ScreenId::Todo;
   if (todo && !onTodo_) ++stats_.todoVisits;
   onTodo_ = todo;
-  if (todo || app.inTransition()) {
+  if (screen != ScreenId::Eyes && screen != lastScreen_) ++stats_.menuVisits;
+  lastScreen_ = screen;
+  if (screen != ScreenId::Eyes || app.inTransition()) {
     const float sc = app.todo().scroll();
     if (!std::isfinite(sc) || sc < -400.0f || sc > app.todo().maxScroll() + 400.0f) violation("to-do scroll out of range");
     stateSince_ = nowMs;

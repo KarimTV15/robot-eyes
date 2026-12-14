@@ -9,6 +9,7 @@
 
 #include "config.h"
 #include "hardware/desktop/SimBle.h"
+#include "media/SimMediaSource.h"
 #include "support/SimHarness.h"
 #include "test_framework.h"
 #include "ui/Font.h"
@@ -38,12 +39,14 @@ struct TodoHarness {
     phone = std::make_unique<SimPhone>(0xBEEFu);
     if (loadSample) phone->loadSample(sim.now());
     if (attach) sim.app->attachTodo(robot.get());
+    sim.app->attachMedia(&media);
   }
   void run(uint32_t ms) {
     for (uint32_t t = 0; t < ms; t += 4) {
       sim.clock.advanceMs(4);
       link->pump(sim.now(), 64);
       phone->update(sim.now());
+      media.update(sim.now());
       sim.app->tick();
     }
   }
@@ -77,6 +80,7 @@ struct TodoHarness {
   std::unique_ptr<RobotLink> robot;
   std::unique_ptr<SimBleLink> link;
   std::unique_ptr<SimPhone> phone;
+  SimMediaSource media;
 };
 
 void ensureDir(const std::string& d) { RE_MKDIR(d.c_str()); }
@@ -144,7 +148,7 @@ TEST_CASE("rendering", visual_todo_list_states) {
   h.run(800);
   REQUIRE(h.screen() == ScreenId::Todo);
   checkInsideCircle(h.sim.fb, "todo_list");
-  CHECK(litPixels(h.sim.fb, 40, 66) > 150);   // heading
+  CHECK(litPixels(h.sim.fb, 30, 100) > 150);  // back pill, heading, count
   CHECK(litPixels(h.sim.fb, 100, 296) > 800); // task titles
   compareTodoGolden("todo_list", h.sim.fb);
 
@@ -219,25 +223,64 @@ TEST_CASE("rendering", visual_pairing_passkey) {
 }
 
 // ------------------------------------------------------------ navigation --
-TEST_CASE("integration", todo_swipe_right_opens_and_left_returns) {
+TEST_CASE("integration", swipe_right_opens_dashboard_then_tasks_and_back) {
   TodoHarness h;
   h.connectAndSync();
   CHECK(h.screen() == ScreenId::Eyes);
   h.swipe(90, 280);
   h.run(400);
-  CHECK(h.screen() == ScreenId::Todo);
+  CHECK(h.screen() == ScreenId::Dashboard);
   CHECK(!h.sim.app->inTransition());
+  // tap the "Aufgaben" tile
+  const Rect r = DashboardScreen::tileRect(ui::Section::Tasks);
+  h.tapAt((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
+  h.run(400);
+  CHECK(h.screen() == ScreenId::Todo);
+  // a horizontal swipe on a section goes back to the dashboard (either way)
   h.swipe(280, 90);
+  h.run(400);
+  CHECK(h.screen() == ScreenId::Dashboard);
+  // the "Augen" button returns to the face
+  const Rect e = DashboardScreen::eyesButtonRect();
+  h.tapAt((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2);
   h.run(400);
   CHECK(h.screen() == ScreenId::Eyes);
   // the eyes are awake and do not fall asleep right after returning
   CHECK(h.sim.app->eyes().behavior().isAwake());
 }
 
-TEST_CASE("integration", todo_swipe_left_on_eyes_still_looks) {
+TEST_CASE("integration", swipe_left_on_eyes_opens_dashboard_and_glances) {
   TodoHarness h;
   h.swipe(280, 90);
+  CHECK(h.sim.app->eyes().engine().gazeTarget().x < -0.9f);  // glance with the finger
   h.run(400);
+  CHECK(h.screen() == ScreenId::Dashboard);
+  // swipe on the dashboard: back to the eyes
+  h.swipe(90, 280);
+  h.run(400);
+  CHECK(h.screen() == ScreenId::Eyes);
+}
+
+TEST_CASE("integration", section_back_pill_returns_to_dashboard) {
+  TodoHarness h;
+  const ScreenId sections[] = {ScreenId::Music, ScreenId::Todo, ScreenId::Bluetooth, ScreenId::Device};
+  const char* cmds[] = {"music", "todo", "bt", "device"};
+  for (int i = 0; i < 4; ++i) {
+    h.sim.cmd(cmds[i]);
+    h.run(400);
+    CHECK(h.screen() == sections[i]);
+    h.tapAt(180, 45);  // "Übersicht" pill
+    h.run(400);
+    CHECK_MSG(h.screen() == ScreenId::Dashboard, "back pill on %s", cmds[i]);
+  }
+}
+
+TEST_CASE("integration", menu_returns_to_eyes_after_idle) {
+  TodoHarness h;
+  h.sim.cmd("device");
+  h.run(400);
+  REQUIRE(h.screen() == ScreenId::Device);
+  h.run(cfg::kMenuIdleReturnMs + 1000);
   CHECK(h.screen() == ScreenId::Eyes);
 }
 
@@ -245,7 +288,11 @@ TEST_CASE("integration", todo_not_available_without_sync_engine) {
   TodoHarness h(false);
   h.swipe(90, 280);
   h.run(400);
-  CHECK(h.screen() == ScreenId::Eyes);
+  CHECK(h.screen() == ScreenId::Dashboard);
+  const Rect r = DashboardScreen::tileRect(ui::Section::Tasks);
+  h.tapAt((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
+  h.run(400);
+  CHECK(h.screen() == ScreenId::Dashboard);  // no list without a sync engine
   h.sim.out.text_.clear();
   h.sim.cmd("todo");
   CHECK(h.sim.out.text_.find("ERR") != std::string::npos);
@@ -346,7 +393,7 @@ TEST_CASE("integration", todo_console_commands) {
   h.connectAndSync();
   h.sim.out.text_.clear();
   h.sim.cmd("tasks");
-  CHECK(h.sim.out.text_.find("Buy groceries") != std::string::npos);
+  CHECK(h.sim.out.text_.find("Einkaufen gehen") != std::string::npos);
   CHECK(h.sim.out.text_.find("synchronized list") != std::string::npos);
   h.sim.out.text_.clear();
   h.sim.cmd("ble");
@@ -380,4 +427,67 @@ TEST_CASE("unit", fonts_are_sorted_and_cover_the_ui_text) {
     CHECK(f->ellipsize("A very long title that does not fit", 80, out, sizeof(out)));
     CHECK(f->measure(out) <= 80);
   }
+}
+
+// ------------------------------------------------------------ dashboard --
+TEST_CASE("rendering", visual_dashboard_and_sections) {
+  TodoHarness h;
+  h.connectAndSync();
+  struct Shot {
+    const char* cmd;
+    const char* golden;
+  };
+  const Shot shots[] = {{"dash", "dashboard"}, {"bt", "bluetooth"}, {"device", "device"}, {"music", "music_paused"}};
+  for (const Shot& s : shots) {
+    h.sim.cmd("dash");
+    h.run(400);
+    h.sim.cmd(s.cmd);
+    h.run(600);
+    checkInsideCircle(h.sim.fb, s.golden);
+    compareTodoGolden(s.golden, h.sim.fb);
+  }
+  // long names are shortened, nothing leaves the circle
+  h.media.nextVariant();
+  h.run(200);
+  checkInsideCircle(h.sim.fb, "music_long");
+  compareTodoGolden("music_long_names", h.sim.fb);
+  // no media at all: the honest empty state, no controls
+  h.media.setConnected(false);
+  h.run(200);
+  compareTodoGolden("music_unavailable", h.sim.fb);
+}
+
+TEST_CASE("integration", music_buttons_send_commands) {
+  TodoHarness h;
+  h.sim.cmd("music");
+  h.run(500);
+  REQUIRE(h.screen() == ScreenId::Music);
+  MediaState s;
+  h.media.snapshot(s);
+  REQUIRE(!s.isPlaying());
+  const Rect play = MusicScreen::buttonRect(MusicScreen::kPlayPause);
+  h.tapAt((play.x0 + play.x1) / 2, (play.y0 + play.y1) / 2);
+  h.media.snapshot(s);
+  CHECK(s.isPlaying());
+  const int track = h.media.trackIndex();
+  const Rect next = MusicScreen::buttonRect(MusicScreen::kNext);
+  h.tapAt((next.x0 + next.x1) / 2, (next.y0 + next.y1) / 2);
+  CHECK(h.media.trackIndex() == (track + 1) % SimMediaSource::trackCount());
+  const Rect prev = MusicScreen::buttonRect(MusicScreen::kPrev);
+  h.tapAt((prev.x0 + prev.x1) / 2, (prev.y0 + prev.y1) / 2);
+  CHECK(h.media.trackIndex() == track);
+  // no media source available: the buttons are gone and do nothing
+  h.media.setConnected(false);
+  h.run(100);
+  const uint32_t v = h.media.version();
+  h.tapAt((play.x0 + play.x1) / 2, (play.y0 + play.y1) / 2);
+  CHECK(h.media.version() == v);
+  CHECK(h.screen() == ScreenId::Music);
+  // console: status and commands
+  h.media.setConnected(true);
+  h.sim.out.text_.clear();
+  h.sim.cmd("media");
+  CHECK(h.sim.out.text_.find("source=simulated") != std::string::npos);
+  h.sim.cmd("media next");
+  CHECK(h.sim.out.text_.find("OK media command sent") != std::string::npos);
 }

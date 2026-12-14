@@ -6,21 +6,20 @@
 
 #include "../common/Easing.h"
 #include "../ui/Font.h"
+#include "StatusText.h"
 #include "config.h"
 
 namespace re {
 
 namespace {
 
-Color rgb8(uint8_t r, uint8_t g, uint8_t b) { return colorFrom8(r, g, b); }
-Color colEye() { return rgb8(cfg::kEyeColorR, cfg::kEyeColorG, cfg::kEyeColorB); }
-Color colText() { return rgb8(cfg::kTodoTextR, cfg::kTodoTextG, cfg::kTodoTextB); }
-Color colDim() { return rgb8(cfg::kTodoDimR, cfg::kTodoDimG, cfg::kTodoDimB); }
-Color colCard() { return rgb8(cfg::kTodoCardR, cfg::kTodoCardG, cfg::kTodoCardB); }
-Color colCardPressed() { return rgb8(cfg::kTodoCardPressedR, cfg::kTodoCardPressedG, cfg::kTodoCardPressedB); }
-Color colHigh() { return rgb8(cfg::kPrioHighR, cfg::kPrioHighG, cfg::kPrioHighB); }
-Color colLow() { return rgb8(cfg::kPrioLowR, cfg::kPrioLowG, cfg::kPrioLowB); }
-Color colOk() { return rgb8(cfg::kSyncOkR, cfg::kSyncOkG, cfg::kSyncOkB); }
+using ui::colCard;
+using ui::colCardPressed;
+using ui::colDim;
+using ui::colEye;
+using ui::colHigh;
+using ui::colLow;
+using ui::colText;
 
 constexpr float kCx = cfg::kDisplayCenterX;
 constexpr float kCy = cfg::kDisplayCenterY;
@@ -41,16 +40,8 @@ void civilFromDays(int64_t z, int& y, int& m, int& d) {
   y = static_cast<int>(yoe + era * 400 + (m <= 2 ? 1 : 0));
 }
 
-void centerText(Canvas& c, const Font& f, int baseline, const char* text, Color color, uint8_t alpha,
-                int tracking = 0) {
-  const int w = f.measure(text, tracking);
-  f.draw(c, static_cast<int>(kCx) - w / 2, baseline, text, color, alpha, c.bounds(), tracking);
-}
-
-void drawCheck(Painter& p, float cx, float cy, float s, float thickness, Color color, uint8_t alpha) {
-  p.line(cx - 0.42f * s, cy + 0.02f * s, cx - 0.12f * s, cy + 0.32f * s, thickness, color, alpha);
-  p.line(cx - 0.12f * s, cy + 0.32f * s, cx + 0.45f * s, cy - 0.30f * s, thickness, color, alpha);
-}
+using ui::centerText;
+using ui::drawCheck;
 
 }  // namespace
 
@@ -60,6 +51,7 @@ void TodoScreen::onEnter(uint32_t now) {
   lastTouchMs_ = now;
   lastNowMs_ = now;
   down_ = dragging_ = horizontal_ = false;
+  backDown_ = false;
   pressRow_ = -1;
   velocity_ = 0.0f;
   hasTarget_ = false;
@@ -174,7 +166,17 @@ void TodoScreen::handleTouch(const TouchSample& s, uint32_t now) {
     const int dx = lastX_ - startX_, dy = lastY_ - startY_;
     const uint32_t dur = now - downMs_;
     if (horizontal_) {
-      if (dx <= -static_cast<int>(cfg::kSwipeMinDistPx) && dur <= cfg::kSwipeMaxMs * 2) nav_ = ScreenId::Eyes;
+      // Either direction goes back to the dashboard (slides with the finger).
+      if (std::abs(dx) >= static_cast<int>(cfg::kSwipeMinDistPx) && dur <= cfg::kSwipeMaxMs * 2) {
+        nav_ = ScreenId::Dashboard;
+        navDir_ = dx < 0 ? -1 : 1;
+      }
+    } else if (backDown_) {
+      if (dx * dx + dy * dy <= static_cast<int>(cfg::kTapMoveTolerancePx * cfg::kTapMoveTolerancePx) &&
+          ui::hitBack(lastX_, lastY_)) {
+        nav_ = ScreenId::Dashboard;
+        navDir_ = 1;
+      }
     } else if (dragging_) {
       // Keep the fling velocity unless the finger rested before release.
       if (now - lastMoveMs_ > 80) velocity_ = 0.0f;
@@ -185,6 +187,7 @@ void TodoScreen::handleTouch(const TouchSample& s, uint32_t now) {
       if (row >= 0) toggleRow(row, now);
     }
     dragging_ = horizontal_ = false;
+    backDown_ = false;
     pressRow_ = -1;
     return;
   }
@@ -199,14 +202,17 @@ void TodoScreen::handleTouch(const TouchSample& s, uint32_t now) {
     dragStartScroll_ = scroll_;
     velocity_ = 0.0f;  // catch a running fling
     hasTarget_ = false;
-    pressRow_ = hitRow(s.x, s.y);
+    backDown_ = ui::hitBack(s.x, s.y);
+    pressRow_ = backDown_ ? -1 : hitRow(s.x, s.y);
     return;
   }
   const int dx = s.x - startX_, dy = s.y - startY_;
   const float tol = cfg::kTapMoveTolerancePx;
   if (!dragging_ && !horizontal_ && static_cast<float>(dx * dx + dy * dy) > tol * tol) {
     if (std::abs(dx) > std::abs(dy)) horizontal_ = true;
-    else {
+    else if (backDown_) {
+      // Moving off the pill: neither a tap nor a scroll.
+    } else {
       dragging_ = true;
       dragStartScroll_ = scroll_ + static_cast<float>(dy);  // no jump at the threshold
     }
@@ -274,6 +280,7 @@ void TodoScreen::update(uint32_t now) {
 
   if (!down_ && now - lastTouchMs_ > cfg::kTodoIdleReturnMs) {
     nav_ = ScreenId::Eyes;
+    navDir_ = 0;
     lastTouchMs_ = now;
   }
 }
@@ -292,6 +299,7 @@ uint32_t TodoScreen::viewKey(uint32_t now) const {
   mix(static_cast<uint32_t>(pressRow_ + 1));
   const bool pressedVisible = down_ && !dragging_ && !horizontal_ && now - downMs_ >= cfg::kTodoPressHighlightMs;
   mix(pressedVisible ? 1u : 0u);
+  mix(backDown_ && pressedVisible ? 1u : 0u);
   if (link_) {
     mix(static_cast<uint32_t>(link_->indicator()));
     mix(link_->state().pendingCount);
@@ -343,15 +351,17 @@ Rect TodoScreen::render(Canvas& c, bool forceFull) {
 }
 
 void TodoScreen::drawHeader(Canvas& c, Painter& p) {
-  static_cast<void>(p);
-  centerText(c, fontHeading(), cfg::kTodoHeadingBaseline, "MY TASKS", colEye(), 255, 3);
-  if (!link_ || rowCount_ == 0) return;
-  const int active = link_->state().activeCount();
+  const bool backPressed = backDown_ && down_ && !horizontal_ && lastNowMs_ - downMs_ >= cfg::kTodoPressHighlightMs;
   char line[40];
-  if (active == 0) std::snprintf(line, sizeof(line), "All done");
-  else if (active == 1) std::snprintf(line, sizeof(line), "1 task left");
-  else std::snprintf(line, sizeof(line), "%d tasks left", active);
-  centerText(c, fontSmall(), cfg::kTodoCountBaseline, line, colDim(), 255);
+  const char* sub = nullptr;
+  if (link_ && rowCount_ > 0) {
+    const int active = link_->state().activeCount();
+    if (active == 0) std::snprintf(line, sizeof(line), "Alles erledigt");
+    else if (active == 1) std::snprintf(line, sizeof(line), "1 offene Aufgabe");
+    else std::snprintf(line, sizeof(line), "%d offene Aufgaben", active);
+    sub = line;
+  }
+  ui::drawSectionHeader(c, p, ui::Section::Tasks, backPressed, sub);
 }
 
 void TodoScreen::dueLabel(int64_t due, char* out, int cap, bool& overdue, bool& today) const {
@@ -361,23 +371,22 @@ void TodoScreen::dueLabel(int64_t due, char* out, int cap, bool& overdue, bool& 
   const int64_t tz = static_cast<int64_t>(link_->tzOffsetMinutes()) * 60000;
   const int64_t day = floorDiv(link_->unixNowMs(lastNowMs_) + tz, kDayMs);
   const int64_t dueDay = floorDiv(due + tz, kDayMs);
-  static const char* const kWeekdays[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-  static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  static const char* const kWeekdays[] = {"Sonntag", "Montag", "Dienstag", "Mittwoch",
+                                          "Donnerstag", "Freitag", "Samstag"};
   if (dueDay < day) {
     overdue = true;
-    std::snprintf(out, static_cast<size_t>(cap), "Overdue");
+    std::snprintf(out, static_cast<size_t>(cap), "Überfällig");
   } else if (dueDay == day) {
     today = true;
-    std::snprintf(out, static_cast<size_t>(cap), "Today");
+    std::snprintf(out, static_cast<size_t>(cap), "Heute");
   } else if (dueDay == day + 1) {
-    std::snprintf(out, static_cast<size_t>(cap), "Tomorrow");
+    std::snprintf(out, static_cast<size_t>(cap), "Morgen");
   } else if (dueDay < day + 7) {
     std::snprintf(out, static_cast<size_t>(cap), "%s", kWeekdays[(dueDay % 7 + 11) % 7]);  // 1970-01-01 = Thu
   } else {
     int y, m, d;
     civilFromDays(dueDay, y, m, d);
-    std::snprintf(out, static_cast<size_t>(cap), "%d %s", d, kMonths[m - 1]);
+    std::snprintf(out, static_cast<size_t>(cap), "%02d.%02d.%04d", d, m, y);
   }
 }
 
@@ -388,7 +397,7 @@ void TodoScreen::drawRow(Canvas& c, Painter& p, const Row& row, int top, uint32_
     const float fade = p.fadeAt(baseline - 6);
     const uint8_t a = static_cast<uint8_t>(255.0f * fade);
     const Font& f = fontSmall();
-    const char* label = "COMPLETED";
+    const char* label = "ERLEDIGT";
     const int w = f.measure(label, 2);
     f.draw(c, static_cast<int>(kCx) - w / 2, baseline, label, colDim(), a, clip, 2);
     const float ly = static_cast<float>(baseline - 6);
@@ -456,14 +465,14 @@ void TodoScreen::drawEmpty(Canvas& c, Painter& p) {
   if (synced) {
     p.strokeCircle(kCx, 166.0f, 24.0f, 2.6f, colEye());
     drawCheck(p, kCx, 166.0f, 26.0f, 3.0f, colEye(), 255);
-    centerText(c, fontTitle(), 228, "All clear", colText(), 255);
-    centerText(c, fontSmall(), 254, "Nothing left to do", colDim(), 255);
+    centerText(c, fontTitle(), 228, "Alles erledigt", colText(), 255);
+    centerText(c, fontSmall(), 254, "Keine offenen Aufgaben", colDim(), 255);
   } else {
     p.strokeCircle(kCx, 166.0f, 24.0f, 2.6f, colDim());
     p.line(kCx - 10.0f, 160.0f, kCx + 10.0f, 160.0f, 2.6f, colDim());
     p.line(kCx - 10.0f, 172.0f, kCx + 4.0f, 172.0f, 2.6f, colDim());
-    centerText(c, fontTitle(), 228, "No tasks yet", colText(), 255);
-    centerText(c, fontSmall(), 254, "Open the app on your iPhone", colDim(), 255);
+    centerText(c, fontTitle(), 228, "Keine Aufgaben vorhanden", colText(), 255);
+    centerText(c, fontSmall(), 254, "Aufgaben in der iPhone-App anlegen", colDim(), 255);
   }
 }
 
@@ -486,44 +495,8 @@ void TodoScreen::drawScrollbar(Painter& p) {
 
 void TodoScreen::drawStatus(Canvas& c, Painter& p, uint32_t now) {
   if (!link_) return;
-  char text[40];
-  Color dot = colDim();
-  uint8_t dotAlpha = 255;
-  const TodoState& s = link_->state();
-  switch (link_->indicator()) {
-    case SyncIndicator::Offline:
-      if (s.pendingCount > 0) std::snprintf(text, sizeof(text), "Offline \xC2\xB7 %d to sync", s.pendingCount);
-      else std::snprintf(text, sizeof(text), "%s", s.hasSnapshot ? "Offline" : "Not connected");
-      break;
-    case SyncIndicator::Connected:
-      std::snprintf(text, sizeof(text), "Connected");
-      dot = colEye();
-      break;
-    case SyncIndicator::Syncing: {
-      std::snprintf(text, sizeof(text), "Syncing\xE2\x80\xA6");
-      dot = colEye();
-      const float ph = static_cast<float>(now % 900) / 900.0f;
-      dotAlpha = static_cast<uint8_t>(110.0f + 145.0f * (0.5f + 0.5f * std::cos(ph * 6.2831853f)));
-      break;
-    }
-    case SyncIndicator::Synced:
-      std::snprintf(text, sizeof(text), "%s", s.pendingCount > 0 ? "Syncing\xE2\x80\xA6" : "Synced");
-      dot = s.pendingCount > 0 ? colEye() : colOk();
-      break;
-    case SyncIndicator::Error:
-      std::snprintf(text, sizeof(text), "Storage error");
-      dot = colHigh();
-      break;
-  }
-  const Font& f = fontSmall();
-  const int tw = f.measure(text);
-  const float pillW = static_cast<float>(tw) + 40.0f;
-  const float pillH = 26.0f;
-  const float px = kCx - pillW / 2.0f;
-  const float py = static_cast<float>(cfg::kTodoStatusBaseline) - 18.0f;
-  p.fillRoundRect(px, py, pillW, pillH, pillH / 2.0f, colCard());
-  p.fillCircle(px + 15.0f, py + pillH / 2.0f, 4.0f, dot, dotAlpha);
-  f.draw(c, static_cast<int>(px) + 26, cfg::kTodoStatusBaseline, text, colDim(), 255, c.bounds());
+  const SyncStatus st = syncStatus(link_, now);
+  ui::drawStatusPill(c, p, cfg::kTodoStatusBaseline, st.text, st.dot, st.dotAlpha);
 }
 
 void TodoScreen::describe(ScreenDebugInfo& info) const {

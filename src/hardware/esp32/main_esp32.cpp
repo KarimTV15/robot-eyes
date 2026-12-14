@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_random.h>
+#include <LittleFS.h>
 
 #include <new>
 
@@ -125,6 +126,22 @@ void setup() {
   Serial.println("Type 'help' for commands.");
 }
 
+// How long one worst-case task snapshot write takes (it runs on the render
+// loop when a sync commits). Uses a temporary file that is removed again.
+void benchStorage() {
+  if (!littleFs.mounted()) return;
+  constexpr size_t kSize = 22 * 1024;
+  auto* data = static_cast<uint8_t*>(heap_caps_malloc(kSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (!data) return;
+  for (size_t i = 0; i < kSize; ++i) data[i] = static_cast<uint8_t>(i * 31u);
+  const uint32_t t0 = micros();
+  const bool ok = littleFs.writeFile("/benchtmp", data, kSize);
+  const uint32_t t1 = micros();
+  LittleFS.remove("/benchtmp");
+  heap_caps_free(data);
+  Serial.printf("[bench] write 22 KB snapshot file: %s, %.1f ms\n", ok ? "ok" : "FAILED", (t1 - t0) / 1000.0f);
+}
+
 // Intercepts the diagnostic "bench" line; everything else goes to the console.
 void feedSerial(char c) {
   static char line[8];
@@ -133,6 +150,7 @@ void feedSerial(char c) {
     if (len == 5 && memcmp(line, "bench", 5) == 0) {
       len = 0;
       re::runBench(display, framebuffer);
+      benchStorage();
       app->forceFullRedraw();
       return;
     }
