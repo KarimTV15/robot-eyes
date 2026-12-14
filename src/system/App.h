@@ -10,6 +10,7 @@
 #include "../common/IDisplay.h"
 #include "../common/IOutput.h"
 #include "../common/ITouch.h"
+#include "../common/IWorker.h"
 #include "../input/TouchTransform.h"
 #include "../screens/EyesScreen.h"
 #include "../screens/ScreenManager.h"
@@ -27,6 +28,7 @@ struct Platform {
   IClock* clock = nullptr;
   IOutput* out = nullptr;
   ISystemInfo* system = nullptr;  // optional
+  IWorker* worker = nullptr;      // optional second core for rendering
 };
 
 class App {
@@ -48,6 +50,8 @@ class App {
   bool inTransition() const { return transition_ != Transition::None; }
 
   void feedConsoleChar(char c);
+  // Redraw the whole screen on the next frame (after diagnostics drew over it).
+  void forceFullRedraw() { forceNext_ = true; }
   void executeLine(const char* line);
 
   void setShowFps(bool on) { showFps_ = on; }

@@ -133,9 +133,25 @@ void EyeRenderer::render(Canvas& canvas, const FrameState& fs, const Rect& regio
   Rect area = Rect::intersect(region, canvas.bounds());
   if (area.empty()) return;
   canvas.fillRect(area, backgroundColor());
-  for (int i = 0; i < 2; ++i) {
-    Rect eyeArea = Rect::intersect(fs.eyes[i].bounds, area);
-    if (!eyeArea.empty()) renderEye(canvas, fs.eyes[i], eyeArea);
+  const Rect a0 = Rect::intersect(fs.eyes[0].bounds, area);
+  const Rect a1 = Rect::intersect(fs.eyes[1].bounds, area);
+  for (Scratch& sc : scratch_) sc.stats = RenderStats{};
+  // Disjoint areas never write the same pixel, so both cores can draw at once.
+  const bool parallel = worker_ && !a0.empty() && !a1.empty() && Rect::intersect(a0, a1).empty();
+  if (parallel) {
+    EyeJob job{this, &canvas, &fs.eyes[0], a0, &scratch_[0]};
+    worker_->start(&EyeRenderer::runEyeJob, &job);
+    renderEye(canvas, fs.eyes[1], a1, scratch_[1]);
+    worker_->wait();
+  } else {
+    if (!a0.empty()) renderEye(canvas, fs.eyes[0], a0, scratch_[0]);
+    if (!a1.empty()) renderEye(canvas, fs.eyes[1], a1, scratch_[1]);
+  }
+  for (const Scratch& sc : scratch_) {
+    stats_.tilesSolid += sc.stats.tilesSolid;
+    stats_.tilesEdge += sc.stats.tilesEdge;
+    stats_.tilesSkipped += sc.stats.tilesSkipped;
+    stats_.pixelsEvaluated += sc.stats.pixelsEvaluated;
   }
   if (fs.zzz > 0.01f) {
     Rect za = Rect::intersect(fs.zzzBounds, area);
@@ -144,62 +160,112 @@ void EyeRenderer::render(Canvas& canvas, const FrameState& fs, const Rect& regio
   applyCircleMask(canvas, area);
 }
 
-void EyeRenderer::renderEye(Canvas& canvas, const EyeFrame& eye, const Rect& area) {
+void EyeRenderer::runEyeJob(void* ctx) {
+  auto* job = static_cast<EyeJob*>(ctx);
+  job->self->renderEye(*job->canvas, *job->eye, job->area, *job->scratch);
+}
+
+void EyeRenderer::renderEye(Canvas& canvas, const EyeFrame& eye, const Rect& area, Scratch& sc) {
+  RenderStats& stats = sc.stats;
   const EyeSdf sdf(eye);
   const float glowR = cfg::kGlowRadius;
+  const float invGlowR = 1.0f / glowR;
   const float glowI = eye.glow;
-  const float cr = ease::clamp01(eye.color.r) * 255.0f;
-  const float cg = ease::clamp01(eye.color.g) * 255.0f;
-  const float cb = ease::clamp01(eye.color.b) * 255.0f;
-  const float shadeRef = eye.halfH > 1.0f ? eye.halfH : 1.0f;
-  const float margin = kTile * 0.70711f * 1.02f + 0.25f;
+  // Channel intensities 0..1: the per-pixel colour is channel * weight.
+  const float cr = ease::clamp01(eye.color.r);
+  const float cg = ease::clamp01(eye.color.g);
+  const float cb = ease::clamp01(eye.color.b);
+  const float invShadeRef = 1.0f / (eye.halfH > 1.0f ? eye.halfH : 1.0f);
   uint16_t* px = canvas.data();
   const int stride = canvas.width();
+  // Hot loops below: no divisions and no bounds checks; render() only passes
+  // areas already clipped to the canvas.
 
-  auto rowShade = [&](int y) {
-    float t = -((y + 0.5f) - eye.cy) / shadeRef;
-    t = ease::clampf(t, -1.0f, 1.0f);
-    return 1.0f + cfg::kEyeShade * t;
+  // Edge and glow colours come from a table indexed by the quantized weight
+  // (at most 1 of 255 per channel off, invisible after RGB565). Weights reach
+  // 1 + kEyeShade at most.
+  constexpr float kWeightMax = 1.0f + cfg::kEyeShade;
+  constexpr float kLutScale = 255.0f / kWeightMax;
+  for (int i = 0; i < 256; ++i) {
+    const float w = static_cast<float>(i) / kLutScale;
+    sc.lut[i] = packRGB565(toByte(cr * w), toByte(cg * w), toByte(cb * w));
+  }
+  // Fully covered pixels use the exact row colour (vertical shading).
+  const int rows = area.height();
+  for (int i = 0; i < rows && i < kMaxRows; ++i) {
+    float tt = -((area.y0 + i + 0.5f) - eye.cy) * invShadeRef;
+    tt = ease::clampf(tt, -1.0f, 1.0f);
+    sc.shade[i] = 1.0f + cfg::kEyeShade * tt;
+    sc.solid[i] = packRGB565(toByte(cr * sc.shade[i]), toByte(cg * sc.shade[i]), toByte(cb * sc.shade[i]));
+  }
+  if (rows > kMaxRows) return;  // taller than the screen: cannot happen
+
+  auto fillSolid = [&](int x0, int y0, int x1, int y1) {
+    for (int y = y0; y < y1; ++y) {
+      const uint16_t c = sc.solid[y - area.y0];
+      uint16_t* row = px + y * stride;
+      for (int x = x0; x < x1; ++x) row[x] = c;
+    }
+  };
+  auto shadePixels = [&](int x0, int y0, int x1, int y1) {
+    for (int y = y0; y < y1; ++y) {
+      const float s = sc.shade[y - area.y0];
+      const uint16_t solid = sc.solid[y - area.y0];
+      uint16_t* row = px + y * stride;
+      for (int x = x0; x < x1; ++x) {
+        ++stats.pixelsEvaluated;
+        const float d = sdf.eval(x + 0.5f, y + 0.5f);
+        if (d >= glowR) continue;
+        if (d <= -0.5f) {  // fully covered
+          row[x] = maxRGB565(row[x], solid);
+          continue;
+        }
+        const float a = ease::clamp01(0.5f - d);
+        float g = 0.0f;
+        if (d > 0.0f && glowI > 0.0f) {
+          const float k = 1.0f - d * invGlowR;
+          g = glowI * k * k;
+        }
+        const float w = a * s + g * (1.0f - a);
+        int idx = static_cast<int>(w * kLutScale + 0.5f);
+        if (idx <= 0) continue;
+        if (idx > 255) idx = 255;
+        row[x] = maxRGB565(row[x], sc.lut[idx]);
+      }
+    }
   };
 
+  // Coarse 8x8 tiles; edge tiles are split once more into 4x4 sub-tiles so
+  // fewer pixels need the full distance evaluation.
+  constexpr int kSub = kTile / 2;
+  const float margin = kTile * 0.70711f * 1.02f + 0.25f;
+  const float subMargin = kSub * 0.70711f * 1.02f + 0.25f;
   for (int ty = area.y0; ty < area.y1; ty += kTile) {
     const int ty1 = (ty + kTile < area.y1) ? ty + kTile : area.y1;
     for (int tx = area.x0; tx < area.x1; tx += kTile) {
       const int tx1 = (tx + kTile < area.x1) ? tx + kTile : area.x1;
-      const float ccx = (tx + tx1) * 0.5f, ccy = (ty + ty1) * 0.5f;
-      const float dc = sdf.eval(ccx, ccy);
+      const float dc = sdf.eval((tx + tx1) * 0.5f, (ty + ty1) * 0.5f);
       if (dc > margin + glowR) {
-        ++stats_.tilesSkipped;
+        ++stats.tilesSkipped;
         continue;
       }
       if (dc < -margin - 0.5f) {
-        ++stats_.tilesSolid;
-        for (int y = ty; y < ty1; ++y) {
-          float s = rowShade(y);
-          uint16_t c = packRGB565(toByte(cr * s / 255.0f), toByte(cg * s / 255.0f),
-                                  toByte(cb * s / 255.0f));
-          uint16_t* row = px + y * stride;
-          for (int x = tx; x < tx1; ++x) row[x] = c;
-        }
+        ++stats.tilesSolid;
+        fillSolid(tx, ty, tx1, ty1);
         continue;
       }
-      ++stats_.tilesEdge;
-      for (int y = ty; y < ty1; ++y) {
-        const float s = rowShade(y);
-        for (int x = tx; x < tx1; ++x) {
-          ++stats_.pixelsEvaluated;
-          float d = sdf.eval(x + 0.5f, y + 0.5f);
-          if (d >= glowR) continue;
-          float a = ease::clamp01(0.5f - d);
-          float g = 0.0f;
-          if (d > 0.0f && glowI > 0.0f) {
-            float k = 1.0f - d / glowR;
-            g = glowI * k * k;
+      ++stats.tilesEdge;
+      for (int sy = ty; sy < ty1; sy += kSub) {
+        const int sy1 = (sy + kSub < ty1) ? sy + kSub : ty1;
+        for (int sx = tx; sx < tx1; sx += kSub) {
+          const int sx1 = (sx + kSub < tx1) ? sx + kSub : tx1;
+          const float ds = sdf.eval((sx + sx1) * 0.5f, (sy + sy1) * 0.5f);
+          if (ds > subMargin + glowR) continue;
+          if (ds < -subMargin - 0.5f) {
+            fillSolid(sx, sy, sx1, sy1);
+            continue;
           }
-          float w = a * s + g * (1.0f - a);
-          if (w <= 0.002f) continue;
-          canvas.maxBlend(x, y, toByte(cr * w / 255.0f), toByte(cg * w / 255.0f),
-                          toByte(cb * w / 255.0f));
+          shadePixels(sx, sy, sx1, sy1);
         }
       }
     }

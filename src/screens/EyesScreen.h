@@ -43,6 +43,7 @@ class EyesScreen : public BaseScreen {
   const BehaviorController& behavior() const { return behavior_; }
   GestureRecognizer& gestures() { return gestures_; }
   const EyeRenderer& renderer() const { return renderer_; }
+  void setRenderWorker(IWorker* worker) { renderer_.setWorker(worker); }
   // Observer for every recognized gesture (tests, logging). May be null.
   void setGestureObserver(void (*fn)(const GestureEvent&, void*), void* ctx) {
     observer_ = fn;

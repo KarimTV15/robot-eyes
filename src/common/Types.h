@@ -57,6 +57,16 @@ inline void unpackRGB565(uint16_t c, uint8_t& r, uint8_t& g, uint8_t& b) {
   b = static_cast<uint8_t>((b5 << 3) | (b5 >> 2));
 }
 
+// Per-channel max of two RGB565 colours, done on the packed fields. Equal to
+// unpacking, taking the 8-bit max per channel and packing again (the 565
+// expansion is monotonic), but a handful of instructions.
+inline uint16_t maxRGB565(uint16_t a, uint16_t b) {
+  const uint16_t r = (a & 0xF800u) > (b & 0xF800u) ? (a & 0xF800u) : (b & 0xF800u);
+  const uint16_t g = (a & 0x07E0u) > (b & 0x07E0u) ? (a & 0x07E0u) : (b & 0x07E0u);
+  const uint16_t bl = (a & 0x001Fu) > (b & 0x001Fu) ? (a & 0x001Fu) : (b & 0x001Fu);
+  return static_cast<uint16_t>(r | g | bl);
+}
+
 inline uint8_t toByte(float v) {
   if (v <= 0.0f) return 0;
   if (v >= 1.0f) return 255;

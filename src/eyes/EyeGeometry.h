@@ -23,12 +23,11 @@ inline float heartScale(float eyeWidth) {
 inline float sdRoundBox(float px, float py, float hw, float hh, float r) {
   float qx = std::fabs(px) - hw + r;
   float qy = std::fabs(py) - hh + r;
-  float ox = qx > 0.0f ? qx : 0.0f;
-  float oy = qy > 0.0f ? qy : 0.0f;
-  float outside = std::sqrt(ox * ox + oy * oy);
-  float m = qx > qy ? qx : qy;
-  float inside = m < 0.0f ? m : 0.0f;
-  return outside + inside - r;
+  // Outside a corner the distance is Euclidean; beside a straight edge it is
+  // just the overshoot (no square root: this runs for every edge pixel).
+  if (qx > 0.0f && qy > 0.0f) return std::sqrt(qx * qx + qy * qy) - r;
+  const float m = qx > qy ? qx : qy;
+  return m - r;
 }
 
 // Exact heart distance (heart space units), after Inigo Quilez' formulation.

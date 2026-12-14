@@ -8,9 +8,11 @@
 #include <new>
 
 #include "Esp32BleTransport.h"
+#include "Esp32Bench.h"
 #include "Esp32Board.h"
 #include "Esp32Platform.h"
 #include "Esp32Storage.h"
+#include "Esp32Worker.h"
 #include "WaveshareBacklight.h"
 #include "WaveshareDisplay.h"
 #include "WaveshareTouch.h"
@@ -28,6 +30,7 @@ re::WaveshareTouch touch(board);
 re::WaveshareBacklight backlight;
 re::Esp32Clock clockSrc;
 re::SerialOutput serialOut;
+re::Esp32Worker renderWorker;
 re::Esp32SystemInfo* sysInfo = nullptr;
 re::App* app = nullptr;
 uint16_t* framebuffer = nullptr;
@@ -109,6 +112,8 @@ void setup() {
   p.out = &serialOut;
   sysInfo = new re::Esp32SystemInfo(framebuffer);
   p.system = sysInfo;
+  if (renderWorker.begin()) p.worker = &renderWorker;
+  else Serial.println("[render] second core unavailable - rendering on one core");
 
   setupTodo();
 
@@ -120,8 +125,28 @@ void setup() {
   Serial.println("Type 'help' for commands.");
 }
 
+// Intercepts the diagnostic "bench" line; everything else goes to the console.
+void feedSerial(char c) {
+  static char line[8];
+  static uint8_t len = 0;
+  if (c == '\n' || c == '\r') {
+    if (len == 5 && memcmp(line, "bench", 5) == 0) {
+      len = 0;
+      re::runBench(display, framebuffer);
+      app->forceFullRedraw();
+      return;
+    }
+    len = 0;
+  } else if (len < sizeof(line)) {
+    line[len++] = c;
+  } else {
+    len = sizeof(line);  // too long: never "bench"
+  }
+  app->feedConsoleChar(c);
+}
+
 void loop() {
-  while (Serial.available() > 0) app->feedConsoleChar(static_cast<char>(Serial.read()));
+  while (Serial.available() > 0) feedSerial(static_cast<char>(Serial.read()));
   if (ble) ble->poll(millis());  // BLE events -> RobotLink (non-blocking)
   if (!app->tick()) {
     // Nothing to render right now: yield the CPU (also lowers power in sleep).

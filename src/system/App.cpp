@@ -65,6 +65,7 @@ App::App(const Platform& platform, uint16_t* framebuffer, uint32_t seed)
   touchTransform_.width = cfg::kDisplayWidth;
   touchTransform_.height = cfg::kDisplayHeight;
   eyesIndex_ = screens_.add(&eyes_);
+  eyes_.setRenderWorker(p_.worker);
 }
 
 void App::attachTodo(RobotLink* link) {

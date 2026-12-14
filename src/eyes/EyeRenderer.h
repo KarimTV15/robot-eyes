@@ -9,6 +9,7 @@
 #pragma once
 
 #include "../common/Canvas.h"
+#include "../common/IWorker.h"
 #include "EyeShape.h"
 
 namespace re {
@@ -40,12 +41,35 @@ class EyeRenderer {
 
   const RenderStats& lastStats() const { return stats_; }
 
+  // Optional second core: the left eye is then drawn there in parallel
+  // (only when the two eye areas do not overlap). Null = sequential.
+  void setWorker(IWorker* worker) { worker_ = worker; }
+
  private:
-  void renderEye(Canvas& canvas, const EyeFrame& eye, const Rect& area);
+  static constexpr int kMaxRows = 360;
+  // Per-eye scratch tables (no allocation per frame; one set per core).
+  struct Scratch {
+    uint16_t lut[256] = {};
+    uint16_t solid[kMaxRows] = {};
+    float shade[kMaxRows] = {};
+    RenderStats stats;
+  };
+  struct EyeJob {
+    EyeRenderer* self;
+    Canvas* canvas;
+    const EyeFrame* eye;
+    Rect area;
+    Scratch* scratch;
+  };
+  static void runEyeJob(void* ctx);
+
+  void renderEye(Canvas& canvas, const EyeFrame& eye, const Rect& area, Scratch& sc);
   void renderZzz(Canvas& canvas, const FrameState& fs, const Rect& area);
   void applyCircleMask(Canvas& canvas, const Rect& region);
 
   RenderStats stats_;
+  Scratch scratch_[2];
+  IWorker* worker_ = nullptr;
 };
 
 // Signed distance of a screen pixel to an eye (exposed for tests).

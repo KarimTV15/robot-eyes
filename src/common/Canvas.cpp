@@ -98,9 +98,7 @@ void Canvas::fillRect(const Rect& r, uint16_t c) {
 void Canvas::maxBlend(int x, int y, uint8_t r, uint8_t g, uint8_t b) {
   if (x < 0 || y < 0 || x >= w_ || y >= h_) return;
   uint16_t& p = px_[y * w_ + x];
-  uint8_t pr, pg, pb;
-  unpackRGB565(p, pr, pg, pb);
-  p = packRGB565(r > pr ? r : pr, g > pg ? g : pg, b > pb ? b : pb);
+  p = maxRGB565(p, packRGB565(r, g, b));
 }
 
 void Canvas::drawHLine(int x0, int x1, int y, uint16_t c) {

@@ -345,3 +345,37 @@ TEST_CASE("rendering", visual_transitions_are_smooth) {
     checkClippingAndColor(img, emotionName(static_cast<Emotion>(i)));
   }
 }
+
+namespace {
+// Runs the job immediately: same code path as the ESP32's second core.
+struct InlineWorker : IWorker {
+  int jobs = 0;
+  void start(void (*fn)(void*), void* ctx) override {
+    ++jobs;
+    fn(ctx);
+  }
+  void wait() override {}
+};
+}  // namespace
+
+TEST_CASE("rendering", visual_split_rendering_matches_single_core) {
+  InlineWorker worker;
+  std::vector<uint16_t> a(static_cast<size_t>(W) * H), b(static_cast<size_t>(W) * H);
+  for (int i = 0; i < kPublicEmotionCount; ++i) {
+    Random rng(5);
+    EyesEngine engine(rng);
+    engine.setAutoBlink(false);
+    engine.setMicroMovements(false);
+    engine.setEmotion(static_cast<Emotion>(i), 1.0f, 0);
+    engine.update(1500);
+    const FrameState fs = engine.computeFrame();
+    Canvas ca(a.data(), W, H), cbv(b.data(), W, H);
+    EyeRenderer single, split;
+    split.setWorker(&worker);
+    single.render(ca, fs, ca.bounds());
+    split.render(cbv, fs, cbv.bounds());
+    CHECK_MSG(a == b, "%s: split rendering differs from single-core rendering", emotionName(static_cast<Emotion>(i)));
+    CHECK(single.lastStats().pixelsEvaluated == split.lastStats().pixelsEvaluated);
+  }
+  CHECK(worker.jobs > 0);
+}
