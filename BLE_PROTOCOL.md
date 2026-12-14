@@ -252,9 +252,12 @@ Fehlerinjektion (`fault`, nur für Tests und die Demo): `{"drop":n}` verwirft di
 
 - ESP32: LittleFS auf der Partition `spiffs` der Standard-Partitionstabelle, Verzeichnis `/todo`. Emulator: Ordner `robot_data/` (bzw. `--data DIR`).
 - `DualSlotStore` schreibt jede Datei abwechselnd in zwei Slots (`name.a`/`name.b`) mit Kopf `RSL1 | Generation | Länge | CRC32`. Geschrieben wird immer der ältere Slot; danach wird er zurückgelesen und geprüft. Beim Laden gewinnt der gültige Slot mit der höchsten Generation. Ein abgebrochener Schreibvorgang (Stromausfall) zerstört also höchstens die neue Kopie, nie den letzten gültigen Stand. Getestet mit einem Abbruch an jeder Byte-Position (`test_dual_slot_store.cpp`).
+- **Ab Firmware 0.4.0** schreibt der ESP32 asynchron (Task `todo-save`, `AsyncFileStore`), weil ein voller Schreibvorgang auf LittleFS rund 0,4 s dauert. Am Protokoll ändert das nichts: Der Roboter sendet `ack` bzw. `nack STORAGE` erst, **nachdem** das Schreiben abgeschlossen ist. Bis dahin bleibt die alte Liste sichtbar, und weitere BLE-Ereignisse warten (in Reihenfolge) in der Queue. Ein Antippen am Roboter während dieses Fensters wird abgelehnt statt später verloren. Test: `sync_async_save_acks_only_after_write`.
 - Gespeichert werden der zuletzt **vollständig bestätigte** Snapshot (höchstens 100 Aufgaben, Titel ≤ 120 Byte) und die Warteschlange der Roboter-Änderungen. Ein Snapshot oder Delta wird erst übernommen, nachdem alle Frames angekommen sind, Länge und CRC stimmen und das JSON vollständig gültig ist.
 
 ## 13. Sicherheit
+
+- Musik (ab 0.4.0) ist **nicht** Teil dieses Protokolls. Der Roboter liest sie als GATT-Client über Apples *Apple Media Service* auf derselben verschlüsselten Verbindung ([MEDIA_INTEGRATION.md](MEDIA_INTEGRATION.md)).
 
 - Ohne Kopplung sind nur `INFO` (zur Identitätsprüfung) lesbar. Die App prüft vor jeder Synchronisation `p == "robot-todo"`, die Hauptversion und das Format der `storeId`; andere Geräte bekommen keine Aufgabendaten.
 - Die Firmware-Umgebungen `robot_eyes_185` / `robot_eyes_185c` verlangen Kopplung mit Passkey (Abschnitt 1). `robot_eyes_185_open` / `robot_eyes_185c_open` lassen sie für die Fehlersuche weg.

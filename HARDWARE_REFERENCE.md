@@ -95,7 +95,7 @@ Relevante Demo-Dateien: LCD-Treiber (ST77916-Init-Tabelle `vendor_specific_init_
 - **PSRAM:** erkannt, 8 MB, Bildspeicher (259 200 Byte) dort angelegt, Schreib-/Lesetest OK.
 - **Hintergrundbeleuchtung:** 5 kHz mit 13 bit lässt der LEDC-Timer unter Arduino-Core 4.0 nicht zu („ledc setup failed“). Jetzt 10 bit (`kBacklightPwmBits`).
 - **Bluetooth:** Core 4.0 prüft Rechte gegen Eigenschaften und lehnte ACK/STATUS ab. Behoben in Firmware 0.3.1; das Board meldet jetzt `advertising as "Robot Eyes"`.
-- **Bildrate:** gemessen nur etwa 20 FPS (Rendern ~42–47 ms, Übertragung ~11 ms pro Frame), Ziel war 30. Noch nicht optimiert.
+- **Bildrate:** mit 0.3.1 nur etwa 20 FPS. Ab 0.4.0 **58–60 FPS** (DMA-QSPI bei 40 MHz, `-O2`, beide Kerne) – Details in [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md).
 - Ob Bild, Farben, Ausrichtung und Touch-Koordinaten stimmen (Punkte 1–3, 6), lässt sich nur am Display selbst sehen und ist noch offen.
 
 1. **ST77916-Init-Tabelle:** Ob `st77916_150_init_operations` das Panel korrekt ansteuert, ist offen (Farben, Gamma, Spiegelung). Falls nicht: die 180er-Tabelle testen oder die Waveshare-Tabelle `vendor_specific_init_new[]` als eigene `init_operations` übernehmen.
@@ -121,4 +121,16 @@ Quelle: Code und Build, nicht Hardware. Auf dem Board noch ungetestet.
 - **Speicher:** Partitionstabelle `default_16MB.csv` (Arduino-Core): `app0`/`app1` je 6,25 MB (0x640000), `spiffs` 3,4 MB ab 0xC90000. Die Aufgaben liegen per LittleFS auf `spiffs` unter `/todo` (Zwei-Slot-Dateien, siehe `BLE_PROTOCOL.md` §12). Bedarf im ungünstigsten Fall (100 Aufgaben mit 120-Byte-Titeln, 64 ausstehende Änderungen): höchstens rund 22 KB je Slot (`todocodec::maxEncodedSize()`), mit beiden Slots also rund 45 KB von 3,4 MB.
 - **RAM:** Sync-Puffer (`RobotLinkMemory`) und Scratch-Puffer liegen im PSRAM, BLE-Ereignisse gehen über eine FreeRTOS-Queue in die Hauptschleife (keine BLE-Arbeit im Render-Pfad).
 - **Werte des Builds:** siehe `TEST_REPORT.md` (Flash/RAM je Umgebung).
+
+## 10. Firmware 0.4.0 – hardwarenahe Änderungen
+
+Alles am 1.85C gemessen (2026-12-14), soweit nicht anders gesagt.
+
+- **Display-Übertragung:** eigene DMA-Ausgabe über den QSPI-Bus (SPI2_HOST, weiter 40 MHz) mit zwei Puffern zu je 8192 Pixeln im internen RAM. Vollbild 13,9 ms (18,7 MB/s), Augenbereich 3,8 ms. 80 MHz bleibt ungetestet.
+- **Zweiter Kern:** Ein Render-Helfer auf Kern 0 zeichnet die Hälfte der Augenzeilen.
+- **Speicher-Task:** `todo-save` (Kern 0, Priorität 1, 6 KB Stack) schreibt die Aufgabenliste. Ein voller 22-KB-Snapshot braucht auf LittleFS 371–386 ms.
+- **Apple Media Service:** Der Roboter ist auf der bestehenden Verbindung zusätzlich GATT-*Client* (NimBLE-C-API, `BLE.setCustomGapHandler`). Mit einem echten iPhone ungetestet.
+- **Speicher nach dem Start:** Heap frei 132 KB (min. 132 KB), PSRAM frei 7,97 MB, statischer RAM 42 KB, Flash 1,0 MB.
+- **Akku:** Das 1.85C liefert in unserer Firmware keine Akku-Messung. Der Bildschirm „Gerät“ zeigt deshalb „keine Messung“ statt erfundener Werte.
+- **Unverändert:** alle Pins, Display- und Touch-Treiber, Backlight 10 Bit bei 5 kHz, BLE-Rechte-Fix aus 0.3.1.
 

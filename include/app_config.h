@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#define ROBOT_EYES_VERSION "0.3.1"
+#define ROBOT_EYES_VERSION "0.4.0"
 
 namespace cfg {
 

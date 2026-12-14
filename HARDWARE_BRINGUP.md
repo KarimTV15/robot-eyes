@@ -56,31 +56,32 @@ Tasten im Monitor: `b` Backlight, `c` Farben, `o` Ausrichtung, `t` Touch, `i` I2
 
 Erwartet im Monitor: `Robot Eyes … (ESP32-S3)`, `[mem] framebuffer 259200 bytes in PSRAM`, `[todo] LittleFS … bytes used`, `[todo] 0 tasks loaded`, `[ble] advertising as "Robot Eyes" (encrypted, passkey link)`. Auf dem Display: die Augen. Antippen, Wischen und `help` im Monitor prüfen.
 
-Wischen nach rechts → leere To-do-Liste („No tasks yet“), nach links → zurück zu den Augen.
+Ab 0.4.0: Wischen nach links **oder** rechts → **Übersicht** mit vier Kacheln (Musik, Aufgaben, Bluetooth, Gerät). „Aufgaben“ → leere Liste („Keine Aufgaben vorhanden“). „‹ Übersicht“ → zurück; „Augen“ → zurück zu den Augen. `fps` im Monitor sollte auf den Augen etwa 58–60 zeigen.
 
 ## 5. Web-App auf dem iPhone
 
 1. Web-App veröffentlichen (einmalig, `WEBAPP_SETUP.md` → GitHub Pages).
 2. Auf dem iPhone **Bluefy** installieren und die `https://`-Adresse öffnen (`IPHONE_SETUP.md`).
-3. Tab **Tasks** → **+** → Titel `Test the robot`, Priorität **High** → **Add task**.
+3. Tab **Aufgaben** → **+** → Titel `Test the robot`, Priorität **Hoch** → **Aufgabe hinzufügen**.
 
 ## 6. Verbinden und synchronisieren
 
-1. Tab **Robot** → **Connect robot** → „Robot Eyes“ wählen.
+1. Tab **Roboter** → **Roboter verbinden** → „Robot Eyes“ wählen.
 2. Der Roboter zeigt einen **6-stelligen Code**; iOS fragt danach → eingeben.
-3. Erwartet in der App: „Connecting“ → „Syncing“ → „Synced“ mit Uhrzeit. Im Monitor: Verbindung und Synchronisation.
+3. Erwartet in der App: „Verbinde …“ → „Synchronisiere …“ → „Synchronisiert“ mit Uhrzeit. Im Monitor: Verbindung und Synchronisation.
 
 Wenn die Kopplung nicht klappt (Bluefy-Verhalten ist dazu nicht dokumentiert): in iOS das Gerät „ignorieren“, erneut versuchen. Klappt es weiter nicht, zum Eingrenzen die Firmware ohne Kopplung flashen (`robot_eyes_185_open`) und Schritt 6 wiederholen. Damit ist klar, ob es an der Kopplung oder an Bluetooth allgemein liegt.
 
 ## 7. Auf dem Roboter prüfen
 
-1. Auf dem Roboter **nach rechts wischen** → „Test the robot“ mit rot-oranger Prioritätsmarke.
+1. Auf dem Roboter **wischen** → Übersicht → **Aufgaben** → „Test the robot“ mit rot-oranger Prioritätsmarke.
 2. Am iPhone eine zweite Aufgabe anlegen → erscheint ohne Knopfdruck nach etwa einer Sekunde.
 3. Am iPhone „Test the robot“ **abhaken** → auf dem Roboter durchgestrichen.
 4. Auf dem Roboter eine Aufgabe **antippen** → am iPhone erledigt.
 5. Roboter vom Strom trennen und wieder anschließen → nach dem Start zeigt die Liste dieselben Aufgaben (aus dem Flash), auch ohne iPhone.
-6. Bluetooth am iPhone aus → Roboter zeigt weiter die Liste, Status „Offline“. Bluetooth an, App öffnen → synchronisiert wieder.
-7. Nach links wischen → die Augen laufen normal weiter.
+6. Bluetooth am iPhone aus → Roboter zeigt weiter die Liste, Status „Nicht verbunden“. Bluetooth an, App öffnen → synchronisiert wieder.
+7. Am iPhone Musik abspielen (Spotify oder Apple Music), Bluefy verbunden lassen → Übersicht → **Musik**: Titel und Interpret erscheinen; ⏯ ⏭ ⏮ am Roboter steuern das iPhone. Bleibt die Anzeige bei „iPhone bietet keine Mediensteuerung an“, siehe [MEDIA_INTEGRATION.md §4](MEDIA_INTEGRATION.md). Im Monitor zeigt `media` den Zustand.
+8. „Augen“ → die Augen laufen normal weiter, mit gelegentlichem Umsehen, Hüpfen, Zwinkern.
 
 ## Was erst hier geprüft wird
 

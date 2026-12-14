@@ -1,5 +1,80 @@
 # TEST_REPORT
 
+## Firmware 0.4.0 (Dashboard, Musik, Persönlichkeit, Leistung, Deutsch)
+
+Stand: 2026-12-14 · Windows 11, MSVC 2022, Node 24.24.0, PlatformIO 6.2.0 (Arduino-Core 4.0.0) · Board: Waveshare 1.85C an COM3
+
+Alle Ergebnisse stammen aus tatsächlich ausgeführten Befehlen. Was auf dem Board lief, ist ausdrücklich so markiert. **Mit einem iPhone wurde in dieser Runde nichts getestet.**
+
+### C++ (`build\release\robot_eyes_tests.exe <gruppe>`)
+
+| Gruppe | Ergebnis | neu in 0.4.0 |
+|---|---|---|
+| unit | **80 Tests, 0 Fehler** | AMS-Parser (6), Idle-Vielfalt und Abklingzeiten, unterbrechbare Animationen |
+| integration | **44 Tests, 0 Fehler** | Dashboard-Navigation (links/rechts, Kacheln, Zurück-Pill, Rückkehr nach Leerlauf), Musik-Knöpfe senden Befehle, asynchrones Speichern (`sync_async_save_acks_only_after_write`: ACK erst nach dem Schreiben, alte Liste bleibt sichtbar, Fehler → kein ACK, Wiederholung) |
+| rendering | **12 Tests, 0 Fehler** | Referenzbilder Übersicht, Bluetooth, Gerät, Musik (pausiert, lange Namen, nicht verfügbar); Augen-Referenzbilder unverändert |
+| regression | **1 Test, 0 Fehler** | 30 simulierte Minuten: 97 477 Frames, 512 Aktionen (157 Wischgesten inkl. Dashboard-Rundgang), 8× Schlaf/Wach, **0 Heap-Allokationen** in der Hauptschleife, Frame-Kosten erstes/letztes Zehntel 110,8/90,6 µs (parallel liefen Firmware-Builds) |
+
+### Web-App (`npm test`, `npm run build` in `webapp/`)
+
+- **43 Tests bestanden, 0 Fehler.** Darin: alle UI-Tests auf deutsche Texte umgestellt, neuer Test für deutsche Datumsformate (TT.MM.JJJJ, „Heute“, „Überfällig · …“, „Hoch“, „3 offen · 0 erledigt“) und 11 Interop-Tests gegen den C++-Roboter.
+- Build: `tsc` fehlerfrei; JS 284,0 KB (88,7 KB gzip), CSS 13,2 KB, `sw.js` 1,6 KB.
+- Sichtprüfung im Browser bei 375×812: Liste, Editor und Roboter-Tab auf Deutsch.
+
+### Auf dem Board (1.85C, Testversionen über COM3)
+
+| Messung | Ergebnis |
+|---|---|
+| FPS Augen | 19–23 (0.3.1) → **58–60**; `status`: 59,1 (Schnitt 59,2) |
+| Vollbild je Bildschirm | Übersicht 112 → 21,5 ms; Musik 47,6 → 20,5 ms; Aufgaben 57 → 14,4 ms (Tabelle in PERFORMANCE_REPORT.md) |
+| Menüs im Ruhezustand | 60 FPS, Übertragung 0 ms (nur bei Änderung neu gezeichnet) |
+| Speicher-Schreiben 22 KB (LittleFS) | 371–386 ms → läuft jetzt im Hintergrund-Task |
+| Heap / PSRAM nach Start | 132 KB / 7,97 MB frei |
+| Start-Log | Touch `0xB5`, LittleFS OK, `advertising as "Robot Eyes"`, AMS-Client ohne Fehler gestartet |
+| Absturz gefunden und behoben | `bench` überlief den 8-KB-Loop-Stack (Stack-Canary); Objekte jetzt statisch |
+
+Nicht geprüft am Board: Sync mit iPhone, AMS mit iPhone, Langzeitlauf über Stunden, Sichtprüfung der neuen Bildschirme durch einen Menschen.
+
+### End-to-End-Durchlauf im Emulator (2026-12-14)
+
+Emulator sichtbar gestartet (`--fresh --no-phone --command-file …`), Web-App aus `vite preview` bei 375×812 als iPhone-Ersatz, verbunden über die virtuelle BLE-Brücke. Es lief echter Protokoll- und Sync-Code. Musik war **Simulation** und ist auf dem Roboter so gekennzeichnet.
+
+| Schritt | Ergebnis |
+|---|---|
+| Augen, Leerlauf ~20 s | `idle:center`, `idle:curious` (überrascht), mehrstufige `idle:anim` |
+| Wischen links → Übersicht → Musik | Kacheln richtig; „SIMULATION“-Marke; ⏯ startet, ⏭ wechselt zu langem Titel (gekürzt mit „…“), ⏮ zurück |
+| Web-App: „Test the robot“, Hoch | erstellt; „Mit Simulation verbinden“ → „Robot Eyes ist aktuell · SIMULATION“ |
+| Roboter → Aufgaben | `tasks: 1 … Test the robot (!)` |
+| zweite Aufgabe „Pflanzen gießen“ (Morgen), erste umbenannt in „Den Roboter testen“ | Roboter: Revision 3, beide Aufgaben, Umlaute richtig |
+| `fault cut 1`, dann „Pflanzen gießen“ abgehakt | Brücke trennt mitten in der Übertragung; die App verbindet sich selbst neu und überträgt erneut; Roboter danach Revision 4, eine erledigte Aufgabe, nichts verloren oder doppelt |
+| Bluetooth, Gerät, Übersicht, „Augen“ | alle Bildschirme deutsch; Augen danach 60,0 FPS (Schnitt 59,4), Leerlauf-Animationen laufen weiter |
+
+Dabei gefunden und behoben:
+- Web-App: doppelter Punkt in „…wiederherzustellen.. Deine Aufgaben…“.
+- Der Hinweis nannte für die Simulation den falschen Knopf.
+- Roboter: Kachel-Texte wurden abgeschnitten („Nicht verb…“, „Alles erled…“). Jetzt kurz: Getrennt, Keine, „0 offen“, Gestoppt, Kein iPhone, Kein Dienst.
+- „Gerät“: Die letzte Zeile war vom runden Rand eingerückt; alle Zeilen nutzen jetzt eine gemeinsame Spalte. Referenzbilder neu gesetzt.
+- Emulator: neue Skriptbefehle `fault cut N` / `fault disconnect`, damit der Abbruch reproduzierbar ist.
+
+### ESP32-Firmware 0.4.0 (alle Umgebungen)
+
+`pio run -e robot_eyes_185 -e robot_eyes_185c -e robot_eyes_185_open -e robot_eyes_185c_open -e hwtest_185 -e hwtest_185c` – **alle 6 SUCCESS**:
+
+| Umgebung | statischer RAM | Flash |
+|---|---|---|
+| robot_eyes_185 | 48 300 B (14,7 %) | 1 012 106 B (15,4 %) |
+| robot_eyes_185c | 48 300 B (14,7 %) | 1 012 094 B (15,4 %) |
+| robot_eyes_185_open | 48 268 B (14,7 %) | 1 006 306 B (15,4 %) |
+| robot_eyes_185c_open | 48 268 B (14,7 %) | 1 006 294 B (15,4 %) |
+| hwtest_185 | 26 860 B (8,2 %) | 457 695 B (7,0 %) |
+| hwtest_185c | 26 860 B (8,2 %) | 457 639 B (7,0 %) |
+
+Die finale 0.4.0 ist **nicht** geflasht. Auf dem Board läuft eine Testversion desselben Codes vor den letzten Text- und Layout-Korrekturen.
+
+---
+
+## Stand vor 0.4.0 (Web-App und Sync, vor dem ersten Board)
+
 Stand: 2026-12-14 · Windows 11, MSVC 2022, Node 24.24.0, PlatformIO 6.2.0 (Arduino-Core 4.0.0)
 
 Alle Ergebnisse stammen aus tatsächlich ausgeführten Befehlen dieses Stands. **Nichts davon lief auf dem echten ESP32 oder einem iPhone.**

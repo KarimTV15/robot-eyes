@@ -37,7 +37,7 @@ Emulator starten (öffnet auch den virtuellen BLE-Roboter auf `ws://127.0.0.1:87
 
 Wichtige Optionen: `--scale 2`, `--native`, `--debug`, `--fps`, `--no-boot`, `--seed N`, `--data ORDNER` (gespeicherte Roboter-Liste, Standard `robot_data`), `--fresh` (mit leerem Speicher starten), `--no-phone` (eingebautes Test-iPhone aus), `--ws-port N`, `--no-bridge`, `--soak SEKUNDEN`, `--hidden`, `--screenshots ORDNER`.
 
-Tasten (Auswahl): `T` Augen/Liste, Wischen rechts/links, `↑/↓` scrollen, Klick = abhaken, `B` eingebautes iPhone in/außer Reichweite, `A` Aufgabe hinzufügen, `X` abhaken, `M` Beispielliste, `L` 60 Aufgaben, `E` leere Liste, `I` nächste Übertragung abbrechen, `K` Verbindung der Web-App trennen, `H` Hilfe. Die Augen-Tasten (1–9, Leertaste, Pfeile, S, W, D, F, F1, R, N, P, Esc) sind unverändert.
+Tasten (Auswahl): Wischen links/rechts oder `G` Augen ↔ Übersicht, `T` Aufgaben, `O` Musik, `C` Bluetooth, `V` Gerät, `←/→` in Menüs zurück, `J/U/Q` simulierte Musik Play/Pause / weiter / zurück, `Y` nächster Test-Titel, `Z` simulierte Musik an/aus, `↑/↓` scrollen, Klick = abhaken, `B` eingebautes iPhone in/außer Reichweite, `A` Aufgabe hinzufügen, `X` abhaken, `M` Beispielliste, `L` 60 Aufgaben, `E` leere Liste, `I` nächste Übertragung abbrechen, `K` Verbindung der Web-App trennen, `H` Hilfe. Die Augen-Tasten (1–9, Leertaste, Pfeile, S, W, D, F, F1, R, N, P, Esc) sind unverändert.
 
 C++-Tests einzeln (im Ordner `build\release`):
 

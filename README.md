@@ -11,7 +11,7 @@ Zwei ausdrucksstarke blaue Roboteraugen auf einem runden 360×360-Display. Sie b
 
 | Teil | Was es tut | Doku |
 |---|---|---|
-| **Roboter** (ESP32-S3, Firmware in `src/`) | Augen; **Wischen nach rechts** öffnet die To-do-Liste, **nach links** zurück. BLE-Peripheral, speichert die zuletzt bestätigte Liste im Flash und zeigt sie auch offline. Tippen auf eine Aufgabe hakt sie ab. | dieses README, [HARDWARE_REFERENCE.md](HARDWARE_REFERENCE.md) |
+| **Roboter** (ESP32-S3 1.85C, Firmware in `src/`) | Augen mit eigener Persönlichkeit. **Wischen nach links oder rechts** öffnet die **Übersicht** mit *Musik* (was das iPhone gerade spielt, ⏮ ⏯ ⏭), *Aufgaben*, *Bluetooth* und *Gerät*; „Augen“ oder 60 s Ruhe führen zurück. BLE-Peripheral, speichert die zuletzt bestätigte Liste im Flash und zeigt sie auch offline. Tippen auf eine Aufgabe hakt sie ab. Oberfläche auf Deutsch. | dieses README, [HARDWARE_REFERENCE.md](HARDWARE_REFERENCE.md), [MEDIA_INTEGRATION.md](MEDIA_INTEGRATION.md), [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
 | **Robot Tasks** (Web-App in `webapp/`) | To-do-App fürs iPhone (React + TypeScript, IndexedDB, offline-fähig, PWA). Hauptwerkzeug zum Bearbeiten; synchronisiert automatisch per Web Bluetooth (in Bluefy). Kein Server, kein Konto. | [WEBAPP_SETUP.md](WEBAPP_SETUP.md), [IPHONE_SETUP.md](IPHONE_SETUP.md) |
 | **Protokoll** (`protocol/protocol.json`) | Eine Definition für Firmware, Web-App, Simulator, Tests und Doku: GATT-Service, Framing mit CRC, Acks, Retries, Deltas, transaktionale Übernahme, Konfliktregel. | [BLE_PROTOCOL.md](BLE_PROTOCOL.md) |
 | **Emulator** (`emulator/`) | Der komplette Roboter auf dem PC, inklusive virtuellem BLE-Gerät für die Web-App (`ws://127.0.0.1:8765`, klar als Simulator gekennzeichnet). | [WINDOWS_BUILD.md](WINDOWS_BUILD.md) |
@@ -56,7 +56,9 @@ Mit SDL2 (liegt bereits unter `..\libs\SDL2-2.32.10`): `.\build.ps1 -SdlDir ..\l
 | Halten + bewegen | Augen folgen dem Zeiger |
 | Wischen | Augen schauen kurz in die Richtung |
 | Schnelle Klicks (4×) | genervt → angry |
-| Schnell nach rechts / links ziehen | To-do-Liste öffnen / zurück zu den Augen |
+| Schnell nach links oder rechts ziehen (Augen) | Übersicht öffnen |
+| Übersicht: Klick auf eine Kachel / „Augen“ | Bereich öffnen / zurück zu den Augen |
+| In einem Bereich: „‹ Übersicht“ oder seitlich wischen | zurück zur Übersicht |
 | Auf der Liste: ziehen / Klick | scrollen / Aufgabe abhaken |
 
 | Taste | Aktion | Taste | Aktion |
@@ -66,13 +68,16 @@ Mit SDL2 (liegt bereits unter `..\libs\SDL2-2.32.10`): `.\build.ps1 -SdlDir ..\l
 | D | Emotions-Demo | F | FPS an/aus |
 | F1 | Debug-Overlay | R | Reset |
 | P / F12 | Screenshot nach `screenshots/` | N | nativer 1:1-Modus |
-| ESC | Beenden | T | Augen ↔ To-do-Liste |
+| ESC | Beenden | T | Aufgaben (von der Liste: Übersicht) |
+| G | Augen ↔ Übersicht | O / C / V | Musik / Bluetooth / Gerät |
+| ← / → (in Menüs) | zurück | J / U / Q | Musik: Play/Pause / weiter / zurück (SIMULATION) |
+| Y | nächster Test-Titel (SIMULATION) | Z | simulierte Musik an/aus |
 | ↑ / ↓ (auf der Liste) | scrollen | H | Hilfe |
 | B | eingebautes Test-iPhone in/außer Reichweite | A / X | Aufgabe hinzufügen / abhaken (Test-iPhone) |
 | M / L / E | Beispielliste / 60 Aufgaben / leere Liste | I | nächste Übertragung abbrechen |
 | K | Verbindung der Web-App trennen | | |
 
-Konsolenbefehle (im Emulator-Terminal oder über den seriellen Monitor des ESP32): `help`, `emo <name>`, `look <x> <y>`, `blink`, `sleep`, `wake`, `demo`, `fps`, `status`, `reset`, `overlay <off|fps|debug>`. Groß-/Kleinschreibung ist egal.
+Konsolenbefehle (im Emulator-Terminal oder über den seriellen Monitor des ESP32): `help`, `emo <name>`, `look <x> <y>`, `blink`, `sleep`, `wake`, `demo`, `fps`, `status`, `reset`, `overlay <off|fps|debug>`, `dash`, `todo`, `music`, `bt`, `device`, `eyes`, `media [play|pause|toggle|next|prev]`; nur am ESP32 zusätzlich `bench` (Render-, Übertragungs- und Speicher-Messung). Groß-/Kleinschreibung ist egal.
 
 ## Tests
 
@@ -109,11 +114,13 @@ src/eyes/       EyesEngine, EyeRenderer (SDF-Software-Renderer), EmotionSystem, 
 src/behavior/   BehaviorController (Zustandsmaschine), PriorityArbiter, IdleBehavior
 src/input/      GestureRecognizer, TouchTransform
 src/system/     App (Hauptschleife), SerialConsole, PerformanceMonitor
-src/screens/    ScreenManager, BaseScreen, EyesScreen, TodoScreen (runde To-do-Liste)
+src/screens/    ScreenManager, BaseScreen, EyesScreen, MenuScreen, DashboardScreen, MusicScreen,
+                InfoScreens (Bluetooth, Gerät), TodoScreen (runde To-do-Liste)
+src/media/      Medienmodell, AMS-Parser, simulierte Musikquelle
 src/protocol/   Framing, CRC32, JSON (BLE-Protokoll, Roboterseite)
 src/sync/       RobotLink (Sync-Logik des Roboters; Test-iPhone und virtuelles BLE in src/hardware/desktop/)
 src/todo/       Aufgabenmodell, DualSlotStore (absturzsicheres Speichern)
-src/ui/         Schriften und Zeichenhilfen für die Liste
+src/ui/         Schriften, Painter (Zeichenfunktionen), Theme, TapSwipe
 src/hardware/   desktop/ und esp32/ Plattform-Implementierungen
 src/hwtest/     Hardware-Bring-up-Firmware
 emulator/       Desktop-Emulator (Win32- und SDL2-Backend)
