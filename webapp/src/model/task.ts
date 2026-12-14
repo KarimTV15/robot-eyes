@@ -78,11 +78,11 @@ export class ValidationError extends Error {}
 
 export function validateInput(input: TaskInput): Required<TaskInput> {
   const title = cleanTitle(input.title ?? '');
-  if (!title) throw new ValidationError('Please enter a title.');
+  if (!title) throw new ValidationError('Bitte gib einen Titel ein.');
   const priority = input.priority ?? 'normal';
-  if (!PRIORITIES.includes(priority)) throw new ValidationError('Unknown priority.');
+  if (!PRIORITIES.includes(priority)) throw new ValidationError('Unbekannte Priorität.');
   const dueDate = input.dueDate ?? null;
-  if (dueDate !== null && !isValidDate(dueDate)) throw new ValidationError('Invalid due date.');
+  if (dueDate !== null && !isValidDate(dueDate)) throw new ValidationError('Ungültiges Fälligkeitsdatum.');
   return { title, description: cleanDescription(input.description ?? ''), priority, dueDate };
 }
 
@@ -150,14 +150,29 @@ export function dueState(t: Pick<Task, 'dueDate' | 'completed'>, now = Date.now(
   return t.dueDate <= week ? 'soon' : 'later';
 }
 
-export function formatDue(due: string, now = Date.now(), locale?: string): string {
+const WEEKDAYS_DE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** German date, DD.MM.YYYY (independent of the browser's locale). */
+export function formatDate(ms: number): string {
+  const d = new Date(ms);
+  return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+/** German date and time, "DD.MM.YYYY, HH:MM". */
+export function formatDateTime(ms: number): string {
+  const d = new Date(ms);
+  return `${formatDate(ms)}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** Due date for the UI: Heute, Morgen, a weekday within the week, else DD.MM.YYYY. */
+export function formatDue(due: string, now = Date.now()): string {
   const s = dueState({ dueDate: due, completed: false }, now);
-  if (s === 'today') return 'Today';
-  if (s === 'tomorrow') return 'Tomorrow';
-  const d = new Date(dueDateToMs(due));
-  if (s === 'soon') return d.toLocaleDateString(locale, { weekday: 'long' });
-  const sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return d.toLocaleDateString(locale, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+  if (s === 'today') return 'Heute';
+  if (s === 'tomorrow') return 'Morgen';
+  const ms = dueDateToMs(due);
+  if (s === 'soon') return WEEKDAYS_DE[new Date(ms).getDay()];
+  return formatDate(ms);
 }
 
 // ------------------------------------------------- search, filter, sort ---

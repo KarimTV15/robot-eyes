@@ -28,7 +28,7 @@ export function App({ repo, engine, manager }: Services) {
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   const c = useMemo(() => counts(tasks), [tasks]);
 
-  const report = useCallback((e: unknown) => setToast({ text: (e as Error).message || 'Something went wrong.' }), []);
+  const report = useCallback((e: unknown) => setToast({ text: (e as Error).message || 'Etwas ist schiefgelaufen.' }), []);
 
   const onToggle = useCallback(
     (t: Task) => {
@@ -48,12 +48,12 @@ export function App({ repo, engine, manager }: Services) {
     const id = editing.id;
     const title = editing.title;
     await repo.remove(id);
-    setToast({ text: `Deleted "${title.length > 28 ? title.slice(0, 27) + '…' : title}"`, action: { label: 'Undo', run: () => void repo.restore(id).catch(report) } });
+    setToast({ text: `„${title.length > 28 ? title.slice(0, 27) + '…' : title}“ gelöscht`, action: { label: 'Rückgängig', run: () => void repo.restore(id).catch(report) } });
   };
 
   return (
     <div className="app">
-      {error && <div className="notice error">Storage problem: {error}</div>}
+      {error && <div className="notice error">Speicherproblem: {error}</div>}
       {tab === 'tasks' && (
         <TasksScreen
           tasks={tasks}
@@ -80,18 +80,18 @@ export function App({ repo, engine, manager }: Services) {
       )}
       {toast && <Toast text={toast.text} action={toast.action} onDone={hideToast} />}
 
-      <nav className="tabbar" aria-label="Main">
+      <nav className="tabbar" aria-label="Hauptnavigation">
         <button aria-current={tab === 'tasks' ? 'page' : undefined} onClick={() => setTab('tasks')}>
           <IconList />
-          Tasks
+          Aufgaben
         </button>
         <button aria-current={tab === 'robot' ? 'page' : undefined} onClick={() => setTab('robot')}>
           <IconRobot />
-          Robot
+          Roboter
         </button>
         <button aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => setTab('settings')}>
           <IconGear />
-          Settings
+          Einstellungen
         </button>
       </nav>
     </div>

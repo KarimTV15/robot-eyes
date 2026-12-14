@@ -23,7 +23,7 @@ export function ConfirmDialog(props: {
         </div>
         <div className="actions">
           <button ref={cancelRef} onClick={props.onCancel}>
-            Cancel
+            Abbrechen
           </button>
           <button className="destructive" onClick={props.onConfirm}>
             {props.confirmLabel}

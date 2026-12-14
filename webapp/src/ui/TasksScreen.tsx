@@ -8,10 +8,10 @@ import { TaskRow } from './TaskRow';
 import { useTick } from './hooks';
 
 const SORT_LABEL: Record<SortKey, string> = {
-  smart: 'Smart',
-  due: 'Due date',
-  priority: 'Priority',
-  created: 'Newest',
+  smart: 'Automatisch',
+  due: 'Fällig am',
+  priority: 'Priorität',
+  created: 'Neueste zuerst',
   title: 'A–Z',
 };
 
@@ -56,28 +56,28 @@ export function TasksScreen(props: {
 
   const subtitle =
     c.active === 0 && c.completed === 0
-      ? 'Nothing planned yet'
-      : `${c.active} active · ${c.completed} completed`;
+      ? 'Noch nichts geplant'
+      : `${c.active} offen · ${c.completed} erledigt`;
 
   return (
     <>
       <header className="header">
         <div>
-          <h1>My Tasks</h1>
+          <h1>Meine Aufgaben</h1>
           <div className="sub" data-testid="counts">
             {subtitle}
           </div>
         </div>
-        <button className="sync-pill" data-tone={pill.tone} onClick={props.onShowRobot} aria-label={`Robot: ${pill.text}. Open robot connection`}>
+        <button className="sync-pill" data-tone={pill.tone} onClick={props.onShowRobot} aria-label={`Roboter: ${pill.text}. Roboterverbindung öffnen`}>
           <span className="dot" />
           {pill.text}
-          {props.sync.session?.kind === 'simulator' && <span className="sim-badge">Sim</span>}
+          {props.sync.session?.kind === 'simulator' && <span className="sim-badge">Simulation</span>}
         </button>
       </header>
       {lastSync && (
         <p className="hint" style={{ margin: '-8px 6px 14px' }}>
-          Robot last synced {relativeTime(lastSync, now)}
-          {props.sync.limitedTo ? ` · robot shows ${props.sync.limitedTo} tasks` : ''}
+          Zuletzt synchronisiert: {relativeTime(lastSync, now)}
+          {props.sync.limitedTo ? ` · Roboter zeigt ${props.sync.limitedTo} Aufgaben` : ''}
         </p>
       )}
 
@@ -85,13 +85,13 @@ export function TasksScreen(props: {
         <IconSearch className="lead" size={18} />
         <input
           type="search"
-          placeholder="Search"
-          aria-label="Search tasks"
+          placeholder="Suchen"
+          aria-label="Aufgaben durchsuchen"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         {query && (
-          <button className="clear" onClick={() => setQuery('')} aria-label="Clear search">
+          <button className="clear" onClick={() => setQuery('')} aria-label="Suche löschen">
             <IconX size={16} />
           </button>
         )}
@@ -101,14 +101,14 @@ export function TasksScreen(props: {
         <div className="segmented" role="group" aria-label="Filter">
           {(['all', 'active', 'completed'] as Filter[]).map((f) => (
             <button key={f} aria-pressed={view.filter === f} onClick={() => setAndKeep({ ...view, filter: f })}>
-              {f === 'all' ? 'All' : f === 'active' ? 'Active' : 'Done'}
+              {f === 'all' ? 'Alle' : f === 'active' ? 'Offen' : 'Erledigt'}
               <span className="count">{f === 'all' ? c.active + c.completed : f === 'active' ? c.active : c.completed}</span>
             </button>
           ))}
         </div>
         <select
           className="sort-select"
-          aria-label="Sort"
+          aria-label="Sortierung"
           value={view.sort}
           onChange={(e) => setAndKeep({ ...view, sort: e.target.value as SortKey })}
         >
@@ -125,7 +125,7 @@ export function TasksScreen(props: {
       )}
 
       {active.length > 0 && (
-        <ul className="task-list" aria-label="Active tasks">
+        <ul className="task-list" aria-label="Offene Aufgaben">
           {active.map((t) => (
             <TaskRow key={t.id} task={t} now={now} onToggle={props.onToggle} onOpen={props.onOpen} />
           ))}
@@ -135,10 +135,10 @@ export function TasksScreen(props: {
       {completed.length > 0 && (
         <>
           <div className="section-title">
-            <span>Completed</span>
+            <span>Erledigte Aufgaben</span>
             <span>{completed.length}</span>
           </div>
-          <ul className="task-list" aria-label="Completed tasks">
+          <ul className="task-list" aria-label="Erledigte Aufgaben">
             {completed.map((t) => (
               <TaskRow key={t.id} task={t} now={now} onToggle={props.onToggle} onOpen={props.onOpen} />
             ))}
@@ -146,7 +146,7 @@ export function TasksScreen(props: {
         </>
       )}
 
-      <button className="fab" onClick={props.onNew} aria-label="Add task">
+      <button className="fab" onClick={props.onNew} aria-label="Aufgabe hinzufügen">
         <IconPlus size={28} />
       </button>
     </>
@@ -154,17 +154,17 @@ export function TasksScreen(props: {
 }
 
 function Empty(props: { query: string; filter: Filter; total: number }) {
-  let title = 'All clear';
-  let text = 'Tap + to add your first task. It will show up on your robot too.';
+  let title = 'Keine Aufgaben vorhanden';
+  let text = 'Tippe auf +, um deine erste Aufgabe anzulegen. Sie erscheint auch auf deinem Roboter.';
   if (props.query) {
-    title = 'No matches';
-    text = `Nothing matches "${props.query}".`;
+    title = 'Keine Treffer';
+    text = `Keine Aufgabe passt zu „${props.query}“.`;
   } else if (props.total > 0 && props.filter === 'active') {
-    title = 'Everything done';
-    text = 'No open tasks. Enjoy the moment.';
+    title = 'Alles erledigt';
+    text = 'Keine offenen Aufgaben. Genieß den Moment.';
   } else if (props.total > 0 && props.filter === 'completed') {
-    title = 'Nothing completed yet';
-    text = 'Completed tasks appear here.';
+    title = 'Noch nichts erledigt';
+    text = 'Erledigte Aufgaben erscheinen hier.';
   }
   return (
     <div className="empty">

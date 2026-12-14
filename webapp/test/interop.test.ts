@@ -126,7 +126,7 @@ suite('web app <-> robot (virtual BLE)', () => {
     await p.synced(t0);
     const t = (await p.repo.get(a.id))!;
     expect(t.completed).toBe(false); // phone edit is newer -> robot toggle rejected
-    expect(p.engine.status.notice).toMatch(/kept this version/);
+    expect(p.engine.status.notice).toMatch(/diese Version bleibt/);
     const d = await p.dump();
     expect(d.pending).toBe(0);
     expect(d.tasks[0]).toMatchObject({ title: 'Call the dentist (moved to Friday)', completed: false });
@@ -190,7 +190,7 @@ suite('web app <-> robot (virtual BLE)', () => {
       if (Date.now() - t0 > 15_000) throw new Error('no error reported');
       await sleep(50);
     }
-    expect(p.engine.status.lastError).toMatch(/did not answer/);
+    expect(p.engine.status.lastError).toMatch(/antwortet nicht/);
     expect((await p.repo.all()).length).toBe(2); // local data untouched
     await p.session!.fault({ drop: 0 });
     await p.synced(t0, 20_000);

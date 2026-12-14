@@ -32,7 +32,7 @@ const task = (p: Partial<Task>): Task => ({ ...base, id: `0b6f3c1e-5d2a-4e8f-9c1
 
 describe('validation', () => {
   it('requires a title and cleans whitespace/control characters', () => {
-    expect(() => validateInput({ title: '   ' })).toThrow(/title/);
+    expect(() => validateInput({ title: '   ' })).toThrow(/Titel/);
     expect(validateInput({ title: '  Hello\n\tworld \u0007 ' }).title).toBe('Hello world');
     expect(cleanTitle('x'.repeat(500)).length).toBe(200);
   });

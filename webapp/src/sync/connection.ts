@@ -119,7 +119,7 @@ export class ConnectionManager {
       this.set({ autoReconnect: true, needsGesture: false });
     } catch (e) {
       const err = e as Error;
-      this.engine.setError(err instanceof TransportError && err.code === 'cancelled' ? 'No robot selected.' : err.message);
+      this.engine.setError(err instanceof TransportError && err.code === 'cancelled' ? 'Kein Roboter ausgewählt.' : err.message);
       throw err;
     } finally {
       this.busy = false;
@@ -193,7 +193,7 @@ export class ConnectionManager {
       const session = await this.connectors[d.kind].reconnect(d.id);
       if (!session) {
         // Browser cannot reconnect silently: ask for one tap.
-        this.engine.setError('Tap "Reconnect" to connect to the robot again.');
+        this.engine.setError('Tippe auf „Roboter erneut verbinden“, um die Verbindung wiederherzustellen.');
         this.set({ reconnecting: false, needsGesture: true });
         return;
       }

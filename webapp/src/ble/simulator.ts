@@ -72,7 +72,7 @@ export class SimulatorSession implements RobotSession {
   private lost(): void {
     if (!this.open) return;
     this.open = false;
-    const err = new TransportError('Simulator connection closed', 'disconnected');
+    const err = new TransportError('Verbindung zur Simulation geschlossen', 'disconnected');
     for (const p of this.writes.values()) {
       clearTimeout(p.timer);
       p.reject(err);
@@ -240,7 +240,7 @@ const CONNECT_RETRY_MS = 150;
 
 export class SimulatorConnector implements Connector {
   readonly kind = 'simulator' as const;
-  readonly label = 'Desktop simulator';
+  readonly label = 'Desktop-Simulation';
 
   constructor(
     public url: string = DEFAULT_SIMULATOR_URL,
@@ -248,7 +248,7 @@ export class SimulatorConnector implements Connector {
   ) {}
 
   async availability(): Promise<Availability> {
-    if (typeof WebSocket === 'undefined') return { ok: false, reason: 'no-api', detail: 'WebSocket is not available.' };
+    if (typeof WebSocket === 'undefined') return { ok: false, reason: 'no-api', detail: 'WebSocket ist nicht verfügbar.' };
     return { ok: true };
   }
 
@@ -289,18 +289,18 @@ export class SimulatorConnector implements Connector {
       try {
         ws = new WebSocket(this.url);
       } catch (e) {
-        reject(new TransportError(`Cannot open ${this.url}: ${(e as Error).message}`, 'not-found'));
+        reject(new TransportError(`${this.url} kann nicht geöffnet werden: ${(e as Error).message}`, 'not-found'));
         return;
       }
       ws.binaryType = 'arraybuffer';
       let device: SimulatorDevice | null = null;
       const timer = setTimeout(() => {
         ws.close();
-        reject(new TransportError('The simulator did not answer. Is the emulator running?', 'timeout'));
+        reject(new TransportError('Die Simulation antwortet nicht. Läuft der Emulator?', 'timeout'));
       }, OP_TIMEOUT_MS);
       const fail = () => {
         clearTimeout(timer);
-        reject(new TransportError(`No simulator at ${this.url}. Start RobotEyesEmulator.exe first.`, 'not-found'));
+        reject(new TransportError(`Keine Simulation unter ${this.url}. Starte zuerst RobotEyesEmulator.exe.`, 'not-found'));
       };
       ws.addEventListener('error', fail, { once: true });
       const onMsg = (e: MessageEvent) => {

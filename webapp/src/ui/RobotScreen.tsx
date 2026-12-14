@@ -31,8 +31,8 @@ export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; ma
     <>
       <header className="header">
         <div>
-          <h1>Robot</h1>
-          <div className="sub">Bluetooth sync with your Robot Eyes</div>
+          <h1>Roboter</h1>
+          <div className="sub">Bluetooth-Verbindung mit deinen Robot Eyes</div>
         </div>
       </header>
 
@@ -43,7 +43,7 @@ export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; ma
         </div>
         <h2 data-testid="robot-headline">
           {head.title}
-          {s.session?.kind === 'simulator' && <span className="sim-badge">Simulator</span>}
+          {s.session?.kind === 'simulator' && <span className="sim-badge">Simulation</span>}
         </h2>
         <p>{head.text}</p>
         {s.progress && s.progress.total > 1 && (
@@ -55,23 +55,23 @@ export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; ma
 
       {s.robotStatus?.pairing && (
         <div className="notice info" role="alert">
-          Pairing: enter the 6-digit code shown on the robot's display in the dialog on your phone.
+          Koppeln: Gib den 6-stelligen Code vom Roboter-Display im Dialog auf deinem iPhone ein.
         </div>
       )}
       {s.notice && <div className="notice">{s.notice}</div>}
       {s.robotStatus?.storageError && (
-        <div className="notice error">The robot reported a storage error. It keeps showing its last saved list.</div>
+        <div className="notice error">Der Roboter meldet einen Speicherfehler. Er zeigt weiter seine zuletzt gespeicherte Liste.</div>
       )}
 
       {ble && !ble.ok && !attached && (
         <div className="notice info">
           <div>
-            <strong>Bluetooth is not available in {bi.name}.</strong> {ble.detail}
+            <strong>Bluetooth ist in {bi.name} nicht verfügbar.</strong> {ble.detail}
             {bi.isIos && !bi.isBluefy && (
               <ol className="steps">
-                <li>Install the free “Bluefy – Web BLE Browser” app from the App Store.</li>
-                <li>Open this page’s address in Bluefy.</li>
-                <li>Tap “Connect robot” and allow Bluetooth.</li>
+                <li>Installiere die kostenlose App „Bluefy – Web BLE Browser“ aus dem App Store.</li>
+                <li>Öffne die Adresse dieser Seite in Bluefy.</li>
+                <li>Tippe auf „Roboter verbinden“ und erlaube Bluetooth.</li>
               </ol>
             )}
           </div>
@@ -81,42 +81,42 @@ export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; ma
       <div style={{ marginBottom: 18 }}>
         {!attached && ble?.ok && (
           <button className="btn" disabled={busy || s.phase === 'connecting'} onClick={() => run(() => manager.connect('ble'))}>
-            {c.device?.kind === 'ble' && c.needsGesture ? 'Reconnect robot' : c.device?.kind === 'ble' ? 'Connect again' : 'Connect robot'}
+            {c.device?.kind === 'ble' && c.needsGesture ? 'Roboter erneut verbinden' : c.device?.kind === 'ble' ? 'Erneut verbinden' : 'Roboter verbinden'}
           </button>
         )}
         {attached && (
           <>
             <button className="btn secondary" disabled={busy || s.phase === 'syncing'} onClick={() => props.engine.requestSync('manual', 0)}>
-              Sync now
+              Jetzt synchronisieren
             </button>
             <button className="btn danger" disabled={busy} onClick={() => run(() => manager.disconnect())}>
-              Disconnect
+              Trennen
             </button>
           </>
         )}
       </div>
 
       <section className="card">
-        <h3>Details</h3>
+        <h3>Gerätestatus</h3>
         <dl className="rows">
           <div>
-            <dt>Robot</dt>
+            <dt>Roboter</dt>
             <dd>{s.robot?.name ?? c.device?.name ?? '—'}</dd>
           </div>
           <div>
-            <dt>Connection</dt>
-            <dd>{s.session ? (s.session.kind === 'simulator' ? 'Desktop simulator (not Bluetooth)' : 'Bluetooth LE') : 'Not connected'}</dd>
+            <dt>Verbindung</dt>
+            <dd>{s.session ? (s.session.kind === 'simulator' ? 'Desktop-Simulation (kein Bluetooth)' : 'Bluetooth LE · Verbunden') : 'Nicht verbunden'}</dd>
           </div>
           <div>
-            <dt>Last successful sync</dt>
+            <dt>Zuletzt synchronisiert</dt>
             <dd data-testid="last-sync">{relativeTime(s.lastSyncAt, now)}</dd>
           </div>
           {s.robotStatus && (
             <div>
-              <dt>Robot list revision</dt>
+              <dt>Listenstand auf dem Roboter</dt>
               <dd>
                 {s.robotStatus.revision}
-                {s.robotStatus.pending > 0 ? ` · ${s.robotStatus.pending} change(s) to fetch` : ''}
+                {s.robotStatus.pending > 0 ? ` · ${s.robotStatus.pending} ${s.robotStatus.pending === 1 ? 'Änderung' : 'Änderungen'} abzuholen` : ''}
               </dd>
             </div>
           )}
@@ -127,14 +127,14 @@ export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; ma
                 <dd>{s.robot.firmware}</dd>
               </div>
               <div>
-                <dt>Robot ID</dt>
+                <dt>Roboter-ID</dt>
                 <dd className="mono">{s.robot.storeId}</dd>
               </div>
             </>
           )}
           {s.lastError && s.phase !== 'synced' && (
             <div>
-              <dt>Last problem</dt>
+              <dt>Letztes Problem</dt>
               <dd>{s.lastError}</dd>
             </div>
           )}
@@ -142,22 +142,33 @@ export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; ma
       </section>
 
       <section className="card">
-        <h3>How sync works</h3>
+        <h3>So funktioniert die Synchronisierung</h3>
         <p className="hint" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-          While this app is open and the robot is in range, every change is sent automatically and confirmed by the robot.
-          iOS pauses the page in the background, so syncing continues when you open the app again. If the connection
-          drops, the robot keeps showing its last confirmed list and nothing is lost here.
+          Solange diese App geöffnet ist und der Roboter in Reichweite ist, wird jede Änderung automatisch gesendet und
+          vom Roboter bestätigt. iOS pausiert die Seite im Hintergrund – die Synchronisierung geht weiter, sobald du die
+          App wieder öffnest. Bricht die Verbindung ab, zeigt der Roboter seine zuletzt bestätigte Liste, und hier geht
+          nichts verloren.
+        </p>
+      </section>
+
+      <section className="card">
+        <h3>Musik</h3>
+        <p className="hint" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+          Titel, Interpret und Wiedergabestatus holt sich der Roboter direkt vom iPhone (Apple Media Service), solange er
+          mit dieser App verbunden ist. Auf dem Roboter steuerst du Wiedergabe/Pause, vor und zurück. Diese Web-App selbst
+          kann die Musik anderer Apps nicht lesen, und Albumcover überträgt iOS dabei nicht. Am echten iPhone ist das
+          noch nicht getestet.
         </p>
       </section>
 
       <details className="card advanced">
-        <summary>Developer: desktop simulator</summary>
+        <summary>Entwickler: Desktop-Simulation</summary>
         <p className="hint" style={{ fontSize: 13, lineHeight: 1.5 }}>
-          Connects to the Robot Eyes emulator on a computer (RobotEyesEmulator.exe). This uses a local WebSocket, not
-          Bluetooth, and is clearly marked as “Simulator”.
+          Verbindet mit dem Robot-Eyes-Emulator auf einem Computer (RobotEyesEmulator.exe). Das läuft über einen lokalen
+          WebSocket, nicht über Bluetooth, und ist deutlich als „Simulation“ gekennzeichnet.
         </p>
         <div className="field">
-          <label htmlFor="simurl">Simulator address</label>
+          <label htmlFor="simurl">Adresse der Simulation</label>
           <input id="simurl" className="input mono" value={simUrl} onChange={(e) => setSimUrl(e.target.value)} spellCheck={false} />
         </div>
         <button
@@ -170,7 +181,7 @@ export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; ma
             })
           }
         >
-          Connect to simulator
+          Mit Simulation verbinden
         </button>
       </details>
     </>

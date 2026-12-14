@@ -175,7 +175,7 @@ export class TaskRepository {
 
   private static async load(store: IDBObjectStore, id: string, now: number): Promise<Task> {
     const t = normalizeTask(await reqToPromise(store.get(id)), now);
-    if (!t || t.deletedAt !== null) throw new ValidationError('This task no longer exists.');
+    if (!t || t.deletedAt !== null) throw new ValidationError('Diese Aufgabe existiert nicht mehr.');
     return t;
   }
 
@@ -233,7 +233,7 @@ export class TaskRepository {
   async restore(id: string): Promise<Task> {
     return this.mutate(async (tasks, bump, now) => {
       const old = normalizeTask(await reqToPromise(tasks.get(id)), now);
-      if (!old) throw new ValidationError('This task no longer exists.');
+      if (!old) throw new ValidationError('Diese Aufgabe existiert nicht mehr.');
       const at = Math.max(now, old.updatedAt + 1);
       const t: Task = { ...old, deletedAt: null, updatedAt: at, editedAt: at, revision: bump() };
       tasks.put(t);

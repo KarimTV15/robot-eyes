@@ -21,15 +21,15 @@ function mapError(e: unknown, what: string): TransportError {
   switch (err?.name) {
     case 'NotFoundError':
       return /cancel/i.test(msg)
-        ? new TransportError('No robot selected.', 'cancelled')
-        : new TransportError(`${what}: robot not found (${msg})`, 'not-found');
+        ? new TransportError('Kein Roboter ausgewählt.', 'cancelled')
+        : new TransportError(`${what}: Roboter nicht gefunden (${msg})`, 'not-found');
     case 'SecurityError':
     case 'NotAllowedError':
-      return new TransportError(`${what}: Bluetooth permission or pairing was refused (${msg})`, 'security');
+      return new TransportError(`${what}: Bluetooth-Berechtigung oder Kopplung abgelehnt (${msg})`, 'security');
     case 'NetworkError':
-      return new TransportError(`${what}: the robot disconnected (${msg})`, 'disconnected');
+      return new TransportError(`${what}: Verbindung zum Roboter getrennt (${msg})`, 'disconnected');
     case 'NotSupportedError':
-      return new TransportError(`${what}: not supported by this browser (${msg})`, 'unsupported');
+      return new TransportError(`${what}: von diesem Browser nicht unterstützt (${msg})`, 'unsupported');
     default:
       return new TransportError(`${what}: ${msg}`, 'gatt');
   }
@@ -78,10 +78,10 @@ class WebBluetoothSession implements RobotSession {
   }
 
   readInfo(): Promise<Uint8Array> {
-    return this.readValue(this.chars.info, 'Reading robot info');
+    return this.readValue(this.chars.info, 'Roboterinfo lesen');
   }
   readStatus(): Promise<Uint8Array> {
-    return this.readValue(this.chars.status, 'Reading robot status');
+    return this.readValue(this.chars.status, 'Roboterstatus lesen');
   }
 
   async write(channel: 'command' | 'data', frame: Uint8Array): Promise<void> {
@@ -91,7 +91,7 @@ class WebBluetoothSession implements RobotSession {
         typeof c.writeValueWithResponse === 'function' ? c.writeValueWithResponse(new Uint8Array(frame)) : c.writeValue(new Uint8Array(frame)),
       );
     } catch (e) {
-      throw mapError(e, 'Sending to the robot');
+      throw mapError(e, 'An den Roboter senden');
     }
   }
 
@@ -109,7 +109,7 @@ class WebBluetoothSession implements RobotSession {
       await this.queue.run(() => this.chars.ack.startNotifications());
       await this.queue.run(() => this.chars.status.startNotifications());
     } catch (e) {
-      throw mapError(e, 'Subscribing to robot notifications');
+      throw mapError(e, 'Benachrichtigungen abonnieren');
     }
   }
 
@@ -124,7 +124,7 @@ class WebBluetoothSession implements RobotSession {
 }
 
 async function openSession(device: BluetoothDevice): Promise<RobotSession> {
-  if (!device.gatt) throw new TransportError('This device has no GATT server.', 'gatt');
+  if (!device.gatt) throw new TransportError('Dieses Gerät hat keinen GATT-Server.', 'gatt');
   try {
     const server = await device.gatt.connect();
     const service = await server.getPrimaryService(UUIDS.service);
@@ -144,7 +144,7 @@ async function openSession(device: BluetoothDevice): Promise<RobotSession> {
     } catch {
       /* ignore */
     }
-    throw mapError(e, 'Connecting to the robot');
+    throw mapError(e, 'Mit dem Roboter verbinden');
   }
 }
 
@@ -154,18 +154,18 @@ export class WebBluetoothConnector implements Connector {
 
   async availability(): Promise<Availability> {
     if (typeof window !== 'undefined' && !window.isSecureContext)
-      return { ok: false, reason: 'insecure-context', detail: 'Bluetooth needs a secure (https://) page.' };
+      return { ok: false, reason: 'insecure-context', detail: 'Bluetooth braucht eine sichere Seite (https://).' };
     const bt = typeof navigator !== 'undefined' ? navigator.bluetooth : undefined;
     if (!bt || typeof bt.requestDevice !== 'function')
       return {
         ok: false,
         reason: 'no-api',
-        detail: 'This browser has no Web Bluetooth. On iPhone, open this page in the Bluefy browser.',
+        detail: 'Dieser Browser hat kein Web Bluetooth. Öffne die Seite auf dem iPhone im Browser Bluefy.',
       };
     if (typeof bt.getAvailability === 'function') {
       try {
         if (!(await bt.getAvailability()))
-          return { ok: false, reason: 'no-adapter', detail: 'Bluetooth is turned off or not available.' };
+          return { ok: false, reason: 'no-adapter', detail: 'Bluetooth ist ausgeschaltet oder nicht verfügbar.' };
       } catch {
         /* some browsers throw: assume available */
       }
@@ -179,7 +179,7 @@ export class WebBluetoothConnector implements Connector {
       // Only robots advertising our service are offered - never arbitrary devices.
       device = await navigator.bluetooth.requestDevice({ filters: [{ services: [UUIDS.service] }] });
     } catch (e) {
-      throw mapError(e, 'Choosing the robot');
+      throw mapError(e, 'Roboter auswählen');
     }
     return openSession(device);
   }

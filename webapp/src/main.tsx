@@ -17,7 +17,7 @@ async function start() {
     root.render(
       <div className="app">
         <div className="notice error">
-          Your browser blocked local storage ({(e as Error).message}). Private browsing modes can do this; open the app in a normal window.
+          Dein Browser blockiert den lokalen Speicher ({(e as Error).message}). Das kann im privaten Modus passieren – öffne die App in einem normalen Fenster.
         </div>
       </div>,
     );

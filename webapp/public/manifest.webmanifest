@@ -1,7 +1,8 @@
 {
   "name": "Robot Tasks",
   "short_name": "Robot Tasks",
-  "description": "Private to-do list that syncs with your Robot Eyes desk robot over Bluetooth.",
+  "description": "Private Aufgabenliste, die sich per Bluetooth mit deinem Robot-Eyes-Schreibtischroboter synchronisiert.",
+  "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

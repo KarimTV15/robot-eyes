@@ -40,7 +40,7 @@ describe('TaskRepository', () => {
     await repo.remove(a.id);
     const tomb = await repo.get(a.id);
     expect(tomb).toMatchObject({ deletedAt: now, revision: 5 });
-    await expect(repo.update(a.id, { title: 'x' })).rejects.toThrow(/no longer exists/);
+    await expect(repo.update(a.id, { title: 'x' })).rejects.toThrow(/existiert nicht mehr/);
     const r = await repo.restore(a.id);
     expect(r).toMatchObject({ deletedAt: null, revision: 6 });
     expect((await repo.syncMeta()).revision).toBe(6);

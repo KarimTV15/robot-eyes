@@ -170,14 +170,14 @@ export class SyncEngine {
     try {
       // Validate the robot's identity BEFORE any task data is sent.
       const info = JSON.parse(dec.decode(await session.readInfo())) as Json;
-      if (info.p !== PROTOCOL_NAME) throw new ProtocolError('This device is not a Robot Eyes robot.', 'IDENTITY');
+      if (info.p !== PROTOCOL_NAME) throw new ProtocolError('Dieses Gerät ist kein Robot-Eyes-Roboter.', 'IDENTITY');
       if (info.v !== PROTOCOL_VERSION)
         throw new ProtocolError(
-          Number(info.v) > PROTOCOL_VERSION ? 'The robot runs a newer protocol - update this app.' : 'The robot firmware is too old - update it.',
+          Number(info.v) > PROTOCOL_VERSION ? 'Der Roboter nutzt ein neueres Protokoll – bitte diese App aktualisieren.' : 'Die Roboter-Firmware ist zu alt – bitte aktualisieren.',
           'VERSION',
         );
       if (typeof info.storeId !== 'string' || !/^[0-9a-f]{16}$/.test(info.storeId))
-        throw new ProtocolError('The robot sent invalid device information.', 'IDENTITY');
+        throw new ProtocolError('Der Roboter hat ungültige Geräteinformationen gesendet.', 'IDENTITY');
       if (gen !== this.generation) return;
       this.set({ robot: { storeId: info.storeId, firmware: String(info.fw ?? '?'), name: String(info.name ?? session.name) } });
       await session.subscribe(
@@ -194,7 +194,7 @@ export class SyncEngine {
       this.requestSync('connect', 0);
     } catch (e) {
       if (gen !== this.generation) return;
-      const err = e instanceof SyntaxError ? new ProtocolError('The robot sent invalid device information.', 'IDENTITY') : (e as Error);
+      const err = e instanceof SyntaxError ? new ProtocolError('Der Roboter hat ungültige Geräteinformationen gesendet.', 'IDENTITY') : (e as Error);
       this.session = null;
       await session.disconnect().catch(() => undefined);
       this.set({ phase: 'error', session: null, lastError: err.message });
@@ -216,7 +216,7 @@ export class SyncEngine {
     this.debounceTimer = this.retryTimer = null;
     if (s && !lost) void s.disconnect().catch(() => undefined);
     if (s || this.st.phase !== 'disconnected')
-      this.set({ phase: 'disconnected', session: null, progress: null, robotStatus: null, lastError: lost ? 'Connection lost' : null });
+      this.set({ phase: 'disconnected', session: null, progress: null, robotStatus: null, lastError: lost ? 'Verbindung verloren' : null });
   }
 
   // ------------------------------------------------------- scheduling ---
@@ -283,7 +283,7 @@ export class SyncEngine {
       tzOffsetMin: this.o.tzOffsetMin(),
       clientId: meta.clientId,
     });
-    if (hello.type !== 'hello') throw new ProtocolError('Unexpected reply from the robot.', 'PROTOCOL');
+    if (hello.type !== 'hello') throw new ProtocolError('Unerwartete Antwort vom Roboter.', 'PROTOCOL');
     const storeId = String(hello.storeId ?? '');
     if (typeof hello.frame === 'number') this.frameSize = clampFrameSize(Math.min(hello.frame, this.session?.maxWrite ?? Infinity));
 
@@ -322,7 +322,7 @@ export class SyncEngine {
       reply = await this.exchange('data', this.buildSnapshot(live, meta2.syncId, sentRevision));
     }
     if (reply.type !== 'ack' || Number(reply.revision) !== sentRevision)
-      throw new ProtocolError('The robot confirmed a different revision.', 'PROTOCOL');
+      throw new ProtocolError('Der Roboter hat einen anderen Listenstand bestätigt.', 'PROTOCOL');
     // Only now is the robot known to hold this revision.
     await this.repo.saveRobot({
       ...rec,
@@ -342,7 +342,7 @@ export class SyncEngine {
 
   private async pullRobotChanges(gen: number): Promise<void> {
     const reply = await this.exchange('command', { type: 'getChanges' });
-    if (reply.type !== 'changes' || !Array.isArray(reply.changes)) throw new ProtocolError('Invalid change list from the robot.', 'PROTOCOL');
+    if (reply.type !== 'changes' || !Array.isArray(reply.changes)) throw new ProtocolError('Ungültige Änderungsliste vom Roboter.', 'PROTOCOL');
     const changes: RobotChange[] = [];
     for (const c of reply.changes as Json[]) {
       if (
@@ -361,12 +361,12 @@ export class SyncEngine {
       this.set({
         notice:
           rejected.length === 1
-            ? `"${rejected[0].title ?? 'A task'}" was changed here meanwhile - kept this version.`
-            : `${rejected.length} robot changes overlapped with edits here - kept this version.`,
+            ? `„${rejected[0].title ?? 'Eine Aufgabe'}“ wurde hier inzwischen geändert – diese Version bleibt.`
+            : `${rejected.length} Änderungen vom Roboter überschneiden sich mit Änderungen hier – diese Version bleibt.`,
       });
     const upTo = Math.max(...changes.map((c) => c.seq));
     const ack = await this.exchange('command', { type: 'changesAck', upTo, results: results.map((r) => ({ seq: r.seq, applied: r.applied })) });
-    if (ack.type !== 'ack') throw new ProtocolError('The robot did not confirm the change list.', 'PROTOCOL');
+    if (ack.type !== 'ack') throw new ProtocolError('Der Roboter hat die Änderungsliste nicht bestätigt.', 'PROTOCOL');
   }
 
   private buildSnapshot(live: Task[], syncId: string, revision: number): Json {
@@ -442,7 +442,7 @@ export class SyncEngine {
     if (!session) throw new TransportError('not connected', 'disconnected');
     const gen = this.generation;
     const bytes = enc.encode(JSON.stringify(body));
-    if (bytes.length > FRAMING.maxMessageSize) throw new ProtocolError('Message too large for the robot.', 'TOO_LARGE');
+    if (bytes.length > FRAMING.maxMessageSize) throw new ProtocolError('Nachricht zu groß für den Roboter.', 'TOO_LARGE');
     const tx = this.nextTx();
     this.currentTx = tx;
     this.inbox = [];
@@ -464,7 +464,7 @@ export class SyncEngine {
       const reply = await this.waitReply(this.o.replyTimeoutMs);
       if (gen !== this.generation) throw new TransportError('not connected', 'disconnected');
       if (!reply) {
-        if (++attempts > this.o.attempts) throw new ProtocolError('The robot did not answer.', 'TIMEOUT');
+        if (++attempts > this.o.attempts) throw new ProtocolError('Der Roboter antwortet nicht.', 'TIMEOUT');
         this.encoder.begin(bytes, tx, this.frameSize); // same tx: duplicates are detected
         continue;
       }
@@ -487,20 +487,20 @@ export class SyncEngine {
 export function nackMessage(code: string): string {
   switch (code) {
     case 'STORAGE':
-      return 'The robot could not save the list (its previous list is kept).';
+      return 'Der Roboter konnte die Liste nicht speichern (die vorherige Liste bleibt erhalten).';
     case 'TOO_MANY_TASKS':
-      return 'Too many tasks for the robot.';
+      return 'Zu viele Aufgaben für den Roboter.';
     case 'VERSION':
-      return 'The robot uses a different protocol version.';
+      return 'Der Roboter nutzt eine andere Protokollversion.';
     case 'BASE_MISMATCH':
-      return 'The robot had a different state.';
+      return 'Der Roboter hatte einen anderen Stand.';
     case 'CRC':
     case 'LENGTH':
     case 'TIMEOUT':
     case 'SEQ':
-      return 'The transfer was damaged repeatedly.';
+      return 'Die Übertragung wurde wiederholt beschädigt.';
     default:
-      return `The robot rejected the data (${code || 'unknown'}).`;
+      return `Der Roboter hat die Daten abgelehnt (${code || 'unbekannt'}).`;
   }
 }
 

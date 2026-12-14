@@ -4,6 +4,7 @@ import {
   MAX_TITLE_CHARS,
   PRIORITIES,
   dateKey,
+  formatDateTime,
   validateInput,
   type Priority,
   type Task,
@@ -11,7 +12,7 @@ import {
 } from '../model/task';
 import { ConfirmDialog } from './common';
 
-const PRIO_LABEL: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High' };
+const PRIO_LABEL: Record<Priority, string> = { low: 'Niedrig', normal: 'Normal', high: 'Hoch' };
 
 export function TaskEditor(props: {
   task: Task | null; // null = new task
@@ -71,27 +72,27 @@ export function TaskEditor(props: {
 
   return (
     <div className="backdrop" onClick={close}>
-      <form className="sheet" role="dialog" aria-modal="true" aria-label={t ? 'Edit task' : 'New task'} onClick={(e) => e.stopPropagation()} onSubmit={save}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-label={t ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'} onClick={(e) => e.stopPropagation()} onSubmit={save}>
         <div className="grabber" />
         <div className="sheet-head">
           <button type="button" className="text-btn" onClick={close}>
-            Cancel
+            Abbrechen
           </button>
-          <h2>{t ? 'Edit Task' : 'New Task'}</h2>
+          <h2>{t ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'}</h2>
           <button type="submit" className="text-btn strong" disabled={busy || !title.trim()}>
-            {t ? 'Save' : 'Add'}
+            {t ? 'Speichern' : 'Hinzufügen'}
           </button>
         </div>
 
         <div className="field">
           <label htmlFor="title" className="visually-hidden">
-            Title
+            Titel
           </label>
           <input
             id="title"
             ref={titleRef}
             className="input title"
-            placeholder="What needs to be done?"
+            placeholder="Was ist zu tun?"
             value={title}
             maxLength={MAX_TITLE_CHARS}
             autoComplete="off"
@@ -105,11 +106,11 @@ export function TaskEditor(props: {
         </div>
 
         <div className="field">
-          <label htmlFor="desc">Notes</label>
+          <label htmlFor="desc">Beschreibung</label>
           <textarea
             id="desc"
             className="textarea"
-            placeholder="Optional details (stay on this phone)"
+            placeholder="Optionale Details (bleiben auf diesem iPhone)"
             value={description}
             maxLength={MAX_DESCRIPTION_CHARS}
             onChange={(e) => setDescription(e.target.value)}
@@ -117,8 +118,8 @@ export function TaskEditor(props: {
         </div>
 
         <div className="field">
-          <span className="label">Priority</span>
-          <div className="prio-picker" role="group" aria-label="Priority">
+          <span className="label">Priorität</span>
+          <div className="prio-picker" role="group" aria-label="Priorität">
             {PRIORITIES.map((p) => (
               <button type="button" key={p} aria-pressed={priority === p} onClick={() => setPriority(p)}>
                 <span className={`prio-dot ${p}`} /> {PRIO_LABEL[p]}
@@ -128,18 +129,18 @@ export function TaskEditor(props: {
         </div>
 
         <div className="field">
-          <label htmlFor="due">Due date</label>
+          <label htmlFor="due">Fällig am</label>
           <div className="date-row">
             <button type="button" className="quick" aria-pressed={dueDate === today} onClick={() => setDueDate(today)}>
-              Today
+              Heute
             </button>
             <button type="button" className="quick" aria-pressed={dueDate === tomorrow} onClick={() => setDueDate(tomorrow)}>
-              Tomorrow
+              Morgen
             </button>
-            <input id="due" type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <input id="due" type="date" lang="de-DE" aria-label="Fälligkeitsdatum wählen" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             {dueDate && (
               <button type="button" className="quick" onClick={() => setDueDate('')}>
-                Clear
+                Entfernen
               </button>
             )}
           </div>
@@ -147,27 +148,27 @@ export function TaskEditor(props: {
 
         {t && (
           <p className="meta-line">
-            Created {new Date(t.createdAt).toLocaleString()}
+            Erstellt am {formatDateTime(t.createdAt)}
             <br />
-            Last changed {new Date(t.updatedAt).toLocaleString()}
+            Zuletzt geändert am {formatDateTime(t.updatedAt)}
           </p>
         )}
 
         <button type="submit" className="btn" disabled={busy || !title.trim()}>
-          {t ? 'Save changes' : 'Add task'}
+          {t ? 'Änderungen speichern' : 'Aufgabe hinzufügen'}
         </button>
         {t && props.onDelete && (
           <button type="button" className="btn danger" onClick={() => setConfirmDelete(true)}>
-            Delete task
+            Aufgabe löschen
           </button>
         )}
       </form>
 
       {confirmDelete && (
         <ConfirmDialog
-          title="Delete this task?"
-          message={`"${t!.title}" will be removed from this phone and from the robot.`}
-          confirmLabel="Delete"
+          title="Aufgabe löschen?"
+          message={`„${t!.title}“ wird von diesem iPhone und vom Roboter entfernt.`}
+          confirmLabel="Löschen"
           onCancel={() => setConfirmDelete(false)}
           onConfirm={async () => {
             setConfirmDelete(false);
@@ -178,9 +179,9 @@ export function TaskEditor(props: {
       )}
       {confirmDiscard && (
         <ConfirmDialog
-          title="Discard changes?"
-          message="Your changes to this task will be lost."
-          confirmLabel="Discard"
+          title="Änderungen verwerfen?"
+          message="Deine Änderungen an dieser Aufgabe gehen verloren."
+          confirmLabel="Verwerfen"
           onCancel={() => setConfirmDiscard(false)}
           onConfirm={props.onClose}
         />
