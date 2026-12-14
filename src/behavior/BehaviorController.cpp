@@ -25,12 +25,14 @@ void BehaviorController::reset(uint32_t now, bool withBoot) {
   engine_.setAutoBlink(true);
   engine_.setMicroMovements(true);
   engine_.setZzz(false);
+  engine_.setSleepBreathing(false);
   demo_ = false;
   lastInteractionMs_ = now;
   lastUpdateMs_ = now;
   bootOpened_ = false;
-  sleepSettled_ = false;
   wakeStage_ = 0;
+  sleepCount_ = 0;
+  wakeCount_ = 0;
   if (withBoot) {
     engine_.reset(Emotion::Asleep);
     arb_.setEmotion(Priority::SleepWake, Emotion::Asleep, 1.0f, PriorityArbiter::kForever, now,
@@ -60,15 +62,8 @@ void BehaviorController::enter(BehaviorState s, uint32_t now) {
       break;
     case BehaviorState::Idle:
       break;
-    case BehaviorState::Drowsy:
-      idle_.stop(arb_);
-      arb_.setEmotion(Priority::SleepWake, Emotion::Tired, 1.0f, PriorityArbiter::kForever, now,
-                      "drowsy");
-      arb_.setGaze(Priority::SleepWake, 0.0f, 0.25f, PriorityArbiter::kForever, now, "drowsy",
-                   0.6f);
-      engine_.setMicroMovements(false);
-      break;
-    case BehaviorState::Sleeping:
+    case BehaviorState::EnteringSleep:
+      // Interrupt whatever is playing, then close the eyes slowly.
       idle_.stop(arb_);
       arb_.clear(Priority::Gesture);
       arb_.clear(Priority::Reaction);
@@ -82,11 +77,18 @@ void BehaviorController::enter(BehaviorState s, uint32_t now) {
       arb_.setGaze(Priority::SleepWake, 0.0f, 0.2f, PriorityArbiter::kForever, now, "sleep", 0.8f);
       engine_.setAutoBlink(false);
       engine_.setMicroMovements(false);
-      sleepSettled_ = false;
+      break;
+    case BehaviorState::Sleeping:
+      // Display stays on: breathing eyes and Zzz (SLEEP_MODE.md).
+      engine_.setZzz(true);
+      engine_.setSleepBreathing(true);
+      backlightTarget_ = cfg::kBacklightSleep;
+      backlightRatePerMs_ = absf(backlight_ - backlightTarget_) / static_cast<float>(cfg::kBacklightDimMs);
       break;
     case BehaviorState::Waking:
       wakeStage_ = 0;
       engine_.setZzz(false);
+      engine_.setSleepBreathing(false);
       engine_.setAutoBlink(true);
       engine_.setMicroMovements(true);
       backlightTarget_ = cfg::kBacklightAwake;
@@ -99,37 +101,52 @@ void BehaviorController::enter(BehaviorState s, uint32_t now) {
   }
 }
 
-void BehaviorController::wakeFromDrowsy(uint32_t now) {
-  arb_.clear(Priority::SleepWake);
-  engine_.setMicroMovements(true);
+SleepPhase BehaviorController::sleepPhase() const {
+  switch (state_) {
+    case BehaviorState::EnteringSleep: return SleepPhase::EnteringSleep;
+    case BehaviorState::Sleeping: return SleepPhase::Sleeping;
+    case BehaviorState::Waking: return SleepPhase::Waking;
+    default: return SleepPhase::Awake;
+  }
+}
+
+void BehaviorController::goToSleep(uint32_t now) {
+  if (!awakeFamily()) return;
+  ++sleepCount_;
+  enter(BehaviorState::EnteringSleep, now);
+}
+
+void BehaviorController::wakeUp(uint32_t now) {
+  if (state_ != BehaviorState::Sleeping && state_ != BehaviorState::EnteringSleep) return;
+  ++wakeCount_;
   lastInteractionMs_ = now;
-  arb_.setEmotion(Priority::Reaction, Emotion::Surprised, 0.7f, cfg::kDrowsyWakeReactionMs, now,
-                  "wake:startle");
-  enter(BehaviorState::Reacting, now);
+  enter(BehaviorState::Waking, now);
 }
 
 void BehaviorController::handleGesture(const GestureEvent& ev, uint32_t now) {
+  // The sleep double tap: exactly two deliberate taps (the recognizer has
+  // already rejected long presses, moved touches, bounces and wide gaps; a
+  // third tap makes it a triple tap, which never toggles sleep).
+  const bool sleepDoubleTap = ev.type == GestureType::DoubleTap && ev.count == 2;
+  switch (state_) {
+    case BehaviorState::EnteringSleep:
+    case BehaviorState::Sleeping:
+      // Asleep, only the wake double tap counts. Single taps, presses and
+      // swipes never wake the robot.
+      if (sleepDoubleTap) wakeUp(now);
+      return;
+    case BehaviorState::Waking:
+    case BehaviorState::Boot:
+      // Touches during a transition are ignored (no double toggles).
+      if (ev.type == GestureType::TouchDown) gestures_.suppressUntilRelease();
+      return;
+    default:
+      break;
+  }
   if (ev.type == GestureType::TouchDown) {
-    switch (state_) {
-      case BehaviorState::Sleeping:
-        lastInteractionMs_ = now;
-        gestures_.suppressUntilRelease();
-        enter(BehaviorState::Waking, now);
-        return;
-      case BehaviorState::Waking:
-      case BehaviorState::Boot:
-        // Duplicate / early touches during a transition are ignored.
-        gestures_.suppressUntilRelease();
-        return;
-      case BehaviorState::Drowsy:
-        gestures_.suppressUntilRelease();
-        wakeFromDrowsy(now);
-        return;
-      default:
-        lastInteractionMs_ = now;
-        if (state_ == BehaviorState::Idle) enter(BehaviorState::Awake, now);
-        return;
-    }
+    lastInteractionMs_ = now;
+    if (state_ == BehaviorState::Idle) enter(BehaviorState::Awake, now);
+    return;
   }
   if (!awakeFamily()) return;
   lastInteractionMs_ = now;
@@ -155,6 +172,11 @@ void BehaviorController::handleGesture(const GestureEvent& ev, uint32_t now) {
       break;
     }
     case GestureType::DoubleTap: {
+      if (sleepDoubleTap) {
+        goToSleep(now);
+        break;
+      }
+      // Triple tap: the playful wink / love reaction.
       if (rng_.chance(0.5f)) {
         arb_.setEmotion(Priority::Gesture, Emotion::Wink, 1.0f, cfg::kWinkReactionMs, now,
                         "doubletap:wink");
@@ -242,11 +264,7 @@ void BehaviorController::update(uint32_t now) {
     case BehaviorState::Awake:
     case BehaviorState::Idle:
     case BehaviorState::Reacting: {
-      if (inactive >= cfg::kSleepTimeoutMs - cfg::kDrowsyDurationMs && !gestures_.isPressed() &&
-          !isDemoRunning()) {
-        enter(BehaviorState::Drowsy, now);
-        break;
-      }
+      // No inactivity timeout here, ever: sleep is double-tap only.
       const bool reacting = arb_.emotionActive(Priority::Gesture) ||
                             arb_.emotionActive(Priority::Reaction) ||
                             arb_.gazeActive(Priority::Gesture);
@@ -263,18 +281,11 @@ void BehaviorController::update(uint32_t now) {
       break;
     }
 
-    case BehaviorState::Drowsy:
-      if (inState >= cfg::kDrowsyDurationMs) enter(BehaviorState::Sleeping, now);
+    case BehaviorState::EnteringSleep:
+      if (inState >= cfg::kFallAsleepCloseMs) enter(BehaviorState::Sleeping, now);
       break;
 
     case BehaviorState::Sleeping:
-      if (!sleepSettled_ && inState >= cfg::kFallAsleepCloseMs) {
-        sleepSettled_ = true;
-        engine_.setZzz(true);
-        backlightTarget_ = cfg::kBacklightSleep;
-        backlightRatePerMs_ =
-            absf(backlight_ - backlightTarget_) / static_cast<float>(cfg::kBacklightDimMs);
-      }
       break;
 
     case BehaviorState::Waking:
@@ -326,7 +337,7 @@ void BehaviorController::applyToEngine() {
 }
 
 bool BehaviorController::wantsLowFrameRate() const {
-  return state_ == BehaviorState::Sleeping && sleepSettled_ && backlight_ == backlightTarget_;
+  return state_ == BehaviorState::Sleeping && backlight_ == backlightTarget_;
 }
 
 const char* BehaviorController::animationLabel() const {
@@ -339,7 +350,6 @@ const char* BehaviorController::animationLabel() const {
 
 void BehaviorController::commandEmotion(Emotion e, uint32_t now) {
   lastInteractionMs_ = now;
-  if (state_ == BehaviorState::Drowsy) wakeFromDrowsy(now);
   demo_ = false;
   if (e == Emotion::Neutral) {
     arb_.clearEmotion(Priority::Debug);
@@ -351,7 +361,6 @@ void BehaviorController::commandEmotion(Emotion e, uint32_t now) {
 
 void BehaviorController::commandLook(float gx, float gy, uint32_t now) {
   lastInteractionMs_ = now;
-  if (state_ == BehaviorState::Drowsy) wakeFromDrowsy(now);
   if (gx < -1.0f) gx = -1.0f;
   if (gx > 1.0f) gx = 1.0f;
   if (gy < -1.0f) gy = -1.0f;
@@ -365,24 +374,19 @@ void BehaviorController::commandBlink(uint32_t now) {
   engine_.blink();
 }
 
+// Developer commands (console / emulator keys), never called automatically.
 void BehaviorController::commandSleep(uint32_t now) {
-  if (state_ == BehaviorState::Sleeping) return;
-  enter(BehaviorState::Sleeping, now);
+  goToSleep(now);
   applyToEngine();
 }
 
 void BehaviorController::commandWake(uint32_t now) {
-  lastInteractionMs_ = now;
-  if (state_ == BehaviorState::Sleeping) {
-    enter(BehaviorState::Waking, now);
-  } else if (state_ == BehaviorState::Drowsy) {
-    wakeFromDrowsy(now);
-  }
+  wakeUp(now);
   applyToEngine();
 }
 
 void BehaviorController::commandDemo(uint32_t now) {
-  if (state_ == BehaviorState::Sleeping || state_ == BehaviorState::Drowsy) commandWake(now);
+  if (state_ == BehaviorState::Sleeping || state_ == BehaviorState::EnteringSleep) commandWake(now);
   lastInteractionMs_ = now;
   ReactionStep steps[kPublicEmotionCount + 1];
   int n = 0;

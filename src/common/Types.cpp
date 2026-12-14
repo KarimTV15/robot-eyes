@@ -38,13 +38,23 @@ bool emotionFromName(const char* name, Emotion& out) {
   return false;
 }
 
+const char* sleepPhaseName(SleepPhase p) {
+  switch (p) {
+    case SleepPhase::Awake: return "AWAKE";
+    case SleepPhase::EnteringSleep: return "ENTERING_SLEEP";
+    case SleepPhase::Sleeping: return "SLEEPING";
+    case SleepPhase::Waking: return "WAKING";
+  }
+  return "UNKNOWN";
+}
+
 const char* behaviorStateName(BehaviorState s) {
   switch (s) {
     case BehaviorState::Boot: return "BOOT";
     case BehaviorState::Awake: return "AWAKE";
     case BehaviorState::Idle: return "IDLE";
     case BehaviorState::Reacting: return "REACTING";
-    case BehaviorState::Drowsy: return "DROWSY";
+    case BehaviorState::EnteringSleep: return "ENTERING_SLEEP";
     case BehaviorState::Sleeping: return "SLEEPING";
     case BehaviorState::Waking: return "WAKING";
   }

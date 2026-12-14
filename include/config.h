@@ -115,12 +115,16 @@ constexpr uint32_t kBootClosedMs = 350;       // eyes stay closed after boot
 constexpr uint32_t kBootOpenMs = 900;         // eyes open slowly
 // Without interaction the robot goes AWAKE -> IDLE after this time.
 constexpr uint32_t kIdleDelayMs = 4000;
-// Total inactivity before the robot is asleep (includes drowsy phase).
-constexpr uint32_t kSleepTimeoutMs = 90000;
-// Length of the tired / drowsy phase before sleeping.
-constexpr uint32_t kDrowsyDurationMs = 9000;
-// Eyes close slowly when falling asleep.
+// Sleep is MANUAL ONLY (SLEEP_MODE.md): a deliberate double tap on the eyes
+// puts the robot to sleep, a second double tap wakes it. There is no
+// inactivity timeout, no automatic dimming and no display shutdown.
+// Eyes close slowly when falling asleep (ENTERING_SLEEP).
 constexpr uint32_t kFallAsleepCloseMs = 2200;
+// While asleep the closed eyes "breathe": slow bob, lid swell and glow.
+constexpr uint32_t kSleepBreathPeriodMs = 5200;
+constexpr float kSleepBreathBobPx = 3.0f;
+constexpr float kSleepBreathSwellPx = 3.0f;    // extra closed-lid thickness at the peak
+constexpr float kSleepBreathGlow = 0.18f;      // +-18 % brightness
 // Wake-up sequence timings.
 constexpr uint32_t kWakeOpenMs = 900;
 constexpr uint32_t kWakeBlinkAtMs = 1250;
@@ -145,15 +149,17 @@ constexpr uint32_t kWinkReactionMs = 900;
 constexpr uint32_t kSwipeLookMs = 900;
 constexpr uint32_t kAnnoyedMs = 550;
 constexpr uint32_t kAngryMs = 1900;
-constexpr uint32_t kDrowsyWakeReactionMs = 700;
 // Debug commands: 0 = hold until reset / another command.
 constexpr uint32_t kDebugEmotionHoldMs = 0;
 constexpr uint32_t kDebugLookHoldMs = 4000;
 constexpr uint32_t kDemoStepMs = 1900;
 
-// Backlight levels (0..1).
+// Backlight levels (0..1). Sleep keeps the display visibly on: by default
+// the same level as awake (the sleeping eyes themselves are dimmer).
 constexpr float kBacklightAwake = 0.85f;
-constexpr float kBacklightSleep = 0.08f;
+constexpr float kBacklightSleep = kBacklightAwake;
+constexpr float kBacklightSleepMin = 0.30f;    // never lower than this while asleep
+static_assert(kBacklightSleep >= kBacklightSleepMin, "sleep must not switch the display off");
 constexpr uint32_t kBacklightDimMs = 1800;
 constexpr uint32_t kBacklightRestoreMs = 300;
 
@@ -171,7 +177,7 @@ constexpr float kTouchSmoothingMs = 25.0f;     // position low-pass time constan
 // Gesture thresholds.
 constexpr float kTapMoveTolerancePx = 14.0f;   // movement allowed for tap/long press
 constexpr uint32_t kTapMaxMs = 320;            // longer = not a tap
-constexpr uint32_t kMultiTapGapMs = 320;       // max gap between taps of a sequence
+constexpr uint32_t kMultiTapGapMs = 350;       // max gap between taps of a sequence (sleep double tap)
 constexpr uint32_t kMultiTapMinGapMs = 35;     // faster = touch bounce, ignored
 constexpr float kMultiTapMaxDistPx = 60.0f;
 constexpr uint32_t kLongPressMs = 650;

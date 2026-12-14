@@ -72,29 +72,15 @@ TEST_CASE("unit", behavior_boot_to_awake) {
   CHECK_NEAR(h.backlight.level(), cfg::kBacklightAwake, 0.01);
 }
 
-TEST_CASE("unit", behavior_awake_idle_drowsy_sleep_timeouts) {
+TEST_CASE("unit", behavior_awake_idle_never_sleeps_by_itself) {
   test::SimHarness h(2);
   CHECK(h.state() == BehaviorState::Awake);
   h.run(cfg::kIdleDelayMs + 100);
   CHECK(h.state() == BehaviorState::Idle || h.state() == BehaviorState::Reacting);
-  h.run(cfg::kSleepTimeoutMs - cfg::kDrowsyDurationMs - cfg::kIdleDelayMs);
-  CHECK(h.state() == BehaviorState::Drowsy);
-  CHECK(h.emotion() == Emotion::Tired);
-  h.run(cfg::kDrowsyDurationMs + 50);
-  CHECK(h.state() == BehaviorState::Sleeping);
-  h.run(cfg::kFallAsleepCloseMs + cfg::kBacklightDimMs + 200);
-  CHECK_NEAR(h.backlight.level(), cfg::kBacklightSleep, 0.01);
-  CHECK(h.engine().zzzLevel() > 0.5f);
-}
-
-TEST_CASE("unit", behavior_touch_resets_inactivity) {
-  test::SimHarness h(3);
-  for (int i = 0; i < 4; ++i) {
-    h.run(cfg::kSleepTimeoutMs / 2);
-    h.tap();
-  }
-  h.run(1000);
-  CHECK(h.state() != BehaviorState::Sleeping && h.state() != BehaviorState::Drowsy);
+  h.run(10u * 60u * 1000u, 20);  // ten quiet minutes
+  CHECK(h.behavior().sleepPhase() == SleepPhase::Awake);
+  CHECK(h.emotion() != Emotion::Tired || h.behavior().idle().actionCount() > 0);
+  CHECK_NEAR(h.backlight.level(), cfg::kBacklightAwake, 0.01);
 }
 
 TEST_CASE("unit", behavior_priority_gesture_over_debug_and_restore) {
@@ -117,9 +103,9 @@ TEST_CASE("unit", behavior_sleep_overrides_debug) {
   test::SimHarness h(5);
   h.cmd("emo angry");
   h.run(50);
-  h.cmd("sleep");
+  h.cmd("sleep");  // developer command
   h.run(50);
-  CHECK(h.state() == BehaviorState::Sleeping);
+  CHECK(h.state() == BehaviorState::EnteringSleep);
   CHECK(h.emotion() == Emotion::Asleep);
   h.cmd("wake");
   h.run(cfg::kWakeReactionAtMs + cfg::kWakeReactionMs + 200);

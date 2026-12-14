@@ -165,12 +165,13 @@ struct PresetTable {
       p.transitionMs = 160;
       p.curve = ease::Curve::OutCubic;
     }
-    // Asleep (internal): closed, relaxed lids, dim.
+    // Asleep (internal): closed, relaxed lids, a little dimmer than awake but
+    // clearly visible (sleep never looks like a dark display).
     {
       EyeParams e = base;
       e.closed = 1.0f;
       e.upperLid = 0.30f;
-      e.brightness = 0.65f;
+      e.brightness = 0.80f;
       e.glow = 0.6f;
       EmotionPreset& p = presets[static_cast<int>(Emotion::Asleep)];
       p.face = symmetric(e);

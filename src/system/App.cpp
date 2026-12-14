@@ -306,6 +306,10 @@ void App::printStatus() {
                 info.emotion, eng.emotions().isTransitioning() ? " (transitioning)" : "",
                 info.animation);
   p_.out->write(buf);
+  const BehaviorController& bc = eyes_.behavior();
+  std::snprintf(buf, sizeof(buf), "sleep: %s (only a double tap changes this)\n",
+                sleepPhaseName(bc.sleepPhase()));
+  p_.out->write(buf);
   std::snprintf(buf, sizeof(buf), "gaze: %+.2f %+.2f (target %+.2f %+.2f)\n", info.gaze.x,
                 info.gaze.y, info.gazeTarget.x, info.gazeTarget.y);
   p_.out->write(buf);

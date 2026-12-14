@@ -70,6 +70,14 @@ class SimHarness {
     run(holdMs);
     release();
   }
+  // Two deliberate taps (the sleep / wake gesture), then wait until the
+  // recognizer has closed the tap sequence.
+  void doubleTap(int x = 180, int y = 180, uint32_t gapMs = 140) {
+    tap(x, y, 70);
+    run(gapMs);
+    tap(x + 2, y + 1, 70);
+    run(cfg::kMultiTapGapMs + 40);
+  }
   // Linear drag from a to b over durationMs (finger stays down at the end).
   void dragTo(int x0, int y0, int x1, int y1, uint32_t durationMs) {
     press(x0, y0);

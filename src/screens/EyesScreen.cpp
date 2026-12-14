@@ -57,11 +57,13 @@ void EyesScreen::handleTouch(const TouchSample& sample, uint32_t now) {
   GestureEvent ev;
   while (gestures_.poll(ev)) {
     if (observer_) observer_(ev, observerCtx_);
-    // A swipe left or right opens the dashboard (only while awake; asleep the
-    // touch wakes the robot first). The eyes still glance in the swipe
-    // direction while the screen slides away with the finger.
+    // A swipe left or right opens the dashboard, awake or asleep (asleep the
+    // robot keeps sleeping behind it; only a double tap wakes it). Not during
+    // the short sleep / wake transitions. A double tap is never a swipe.
+    const SleepPhase sp = behavior_.sleepPhase();
     if (ev.type == GestureType::Swipe && (ev.dir == SwipeDir::Right || ev.dir == SwipeDir::Left) &&
-        menuAvailable_ && behavior_.isAwake()) {
+        menuAvailable_ && (sp == SleepPhase::Awake || sp == SleepPhase::Sleeping) &&
+        behavior_.state() != BehaviorState::Boot) {
       nav_ = ScreenId::Dashboard;
       navDir_ = ev.dir == SwipeDir::Right ? 1 : -1;
     }

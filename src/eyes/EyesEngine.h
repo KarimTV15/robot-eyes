@@ -42,6 +42,9 @@ class EyesEngine {
 
   void setMicroMovements(bool on) { microEnabled_ = on; }
   void setZzz(bool on) { zzzTarget_ = on ? 1.0f : 0.0f; }
+  // Slow breathing of the closed eyes while asleep (fades in and out).
+  void setSleepBreathing(bool on) { sleepBreathTarget_ = on ? 1.0f : 0.0f; }
+  float sleepBreathLevel() const { return sleepBreath_.value; }
   float zzzLevel() const { return zzz_.value; }
 
   void update(uint32_t dtMs);
@@ -83,6 +86,8 @@ class EyesEngine {
 
   float zzzTarget_ = 0.0f;
   ease::SmoothDamp zzz_;
+  float sleepBreathTarget_ = 0.0f;
+  ease::SmoothDamp sleepBreath_;
 
   uint32_t timeMs_ = 0;
   mutable float lastClamp_ = 1.0f;

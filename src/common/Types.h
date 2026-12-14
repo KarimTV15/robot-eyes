@@ -104,12 +104,17 @@ enum class BehaviorState : uint8_t {
   Awake,
   Idle,
   Reacting,
-  Drowsy,
-  Sleeping,
+  EnteringSleep,  // eyes close after the sleep double tap
+  Sleeping,       // closed, breathing eyes; display stays on
   Waking,
 };
 
 const char* behaviorStateName(BehaviorState s);
+
+// The central sleep state (SLEEP_MODE.md). Boot/Awake/Idle/Reacting are all
+// AWAKE here. Only a touchscreen double tap moves between AWAKE and sleep.
+enum class SleepPhase : uint8_t { Awake = 0, EnteringSleep, Sleeping, Waking };
+const char* sleepPhaseName(SleepPhase p);
 
 // Raw touch sample in display pixel coordinates.
 struct TouchSample {

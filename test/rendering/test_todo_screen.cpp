@@ -8,9 +8,8 @@
 #include <vector>
 
 #include "config.h"
-#include "hardware/desktop/SimBle.h"
-#include "media/SimMediaSource.h"
 #include "support/SimHarness.h"
+#include "support/TodoHarness.h"
 #include "test_framework.h"
 #include "ui/Font.h"
 
@@ -28,60 +27,6 @@ namespace {
 
 constexpr int W = cfg::kDisplayWidth;
 constexpr int H = cfg::kDisplayHeight;
-
-// The App plus the to-do world. Big parts live on the heap (test only).
-struct TodoHarness {
-  explicit TodoHarness(bool attach = true, bool loadSample = true) : sim(42, false) {
-    mem = std::make_unique<RobotLinkMemory>();
-    robot = std::make_unique<RobotLink>(*mem, store);
-    robot->begin(sim.now(), 0x1234u);
-    link = std::make_unique<SimBleLink>(*robot);
-    phone = std::make_unique<SimPhone>(0xBEEFu);
-    if (loadSample) phone->loadSample(sim.now());
-    if (attach) sim.app->attachTodo(robot.get());
-    sim.app->attachMedia(&media);
-  }
-  void run(uint32_t ms) {
-    for (uint32_t t = 0; t < ms; t += 4) {
-      sim.clock.advanceMs(4);
-      link->pump(sim.now(), 64);
-      phone->update(sim.now());
-      media.update(sim.now());
-      sim.app->tick();
-    }
-  }
-  void connectAndSync() {
-    phone->connect(*link, 185, sim.now());
-    for (int i = 0; i < 500 && !phone->inSync(); ++i) run(10);
-  }
-  // Fast horizontal swipe through the centre.
-  void swipe(int x0, int x1, int y = 200) {
-    sim.press(x0, y);
-    run(20);
-    const int steps = 8;
-    for (int i = 1; i <= steps; ++i) {
-      sim.move(x0 + (x1 - x0) * i / steps, y);
-      run(16);
-    }
-    sim.release();
-    run(60);
-  }
-  void tapAt(int x, int y) {
-    sim.press(x, y);
-    run(90);
-    sim.release();
-    run(40);
-  }
-  ScreenId screen() const { return sim.app->activeScreen(); }
-
-  test::SimHarness sim;
-  MemoryFileStore store;
-  std::unique_ptr<RobotLinkMemory> mem;
-  std::unique_ptr<RobotLink> robot;
-  std::unique_ptr<SimBleLink> link;
-  std::unique_ptr<SimPhone> phone;
-  SimMediaSource media;
-};
 
 void ensureDir(const std::string& d) { RE_MKDIR(d.c_str()); }
 
@@ -298,14 +243,15 @@ TEST_CASE("integration", todo_not_available_without_sync_engine) {
   CHECK(h.sim.out.text_.find("ERR") != std::string::npos);
 }
 
-TEST_CASE("integration", todo_swipe_while_asleep_wakes_first) {
+TEST_CASE("integration", swipe_while_asleep_opens_dashboard_robot_keeps_sleeping) {
   TodoHarness h;
-  h.sim.cmd("sleep");
+  h.doubleTapAt();
   h.run(6000);
   REQUIRE(h.sim.state() == BehaviorState::Sleeping);
   h.swipe(90, 280);
   h.run(400);
-  CHECK(h.screen() == ScreenId::Eyes);  // the touch woke the robot instead
+  CHECK(h.screen() == ScreenId::Dashboard);  // a swipe never wakes the robot
+  CHECK(h.sim.state() == BehaviorState::Sleeping);
 }
 
 TEST_CASE("integration", todo_tap_completes_task_and_syncs_to_phone) {

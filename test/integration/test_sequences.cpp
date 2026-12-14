@@ -85,18 +85,22 @@ TEST_CASE("integration", tap_reactions_are_randomized) {
   CHECK(sawHappy && sawSurprised);
 }
 
-TEST_CASE("integration", double_tap_love_or_wink) {
+TEST_CASE("integration", triple_tap_love_or_wink) {
+  // The double tap is the sleep gesture; the playful wink / love moved to a
+  // triple tap.
   bool sawLove = false, sawWink = false;
   for (uint32_t seed = 1; seed <= 12; ++seed) {
     test::SimHarness h(seed * 7);
-    h.tap(170, 170, 70);
-    h.run(110);
-    h.tap(172, 171, 70);
+    for (int i = 0; i < 3; ++i) {
+      h.tap(170 + i, 170, 70);
+      h.run(110);
+    }
     h.run(kTapSettle);
     const Emotion e = h.emotion();
     CHECK_MSG(e == Emotion::Love || e == Emotion::Wink, "got %s", emotionName(e));
     sawLove |= e == Emotion::Love;
     sawWink |= e == Emotion::Wink;
+    CHECK(h.behavior().sleepPhase() == SleepPhase::Awake);
     h.run(cfg::kDoubleTapReactionMs + 300);
     CHECK(h.emotion() == Emotion::Neutral);
   }
@@ -152,43 +156,39 @@ TEST_CASE("integration", swipe_looks_in_direction) {
   CHECK(std::fabs(h.engine().gazeTarget().y) < 0.1f);
 }
 
-TEST_CASE("integration", idle_to_sleep) {
+TEST_CASE("integration", idle_then_double_tap_sleep) {
   test::SimHarness h(28);
   h.run(cfg::kIdleDelayMs + 200);
   CHECK(h.state() == BehaviorState::Idle || h.state() == BehaviorState::Reacting);
   // Idle behavior actually does something.
   h.run(20000);
   CHECK(h.behavior().idle().actionCount() >= 3);
-  h.run(cfg::kSleepTimeoutMs);
-  CHECK(h.state() == BehaviorState::Sleeping);
+  h.doubleTap();
+  CHECK(h.state() == BehaviorState::EnteringSleep);
   h.run(cfg::kFallAsleepCloseMs + cfg::kBacklightDimMs + 500);
-  CHECK(h.engine().computeFrame().eyes[0].halfH < 4.0f);
+  CHECK(h.state() == BehaviorState::Sleeping);
+  CHECK(h.engine().computeFrame().eyes[0].halfH < 4.0f + cfg::kSleepBreathSwellPx);
   CHECK_NEAR(h.backlight.level(), cfg::kBacklightSleep, 0.01);
   CHECK(h.engine().zzzLevel() > 0.9f);
-  // Reduced frame rate while asleep.
+  // Reduced (but still animated) frame rate while asleep.
   const uint32_t before = h.display.presents;
   h.run(2000);
   const uint32_t frames = h.display.presents - before;
   CHECK_MSG(frames <= 2 * cfg::kSleepFps + 2, "%u frames in 2 s", frames);
-  CHECK(frames >= 2);  // Zzz still animates
+  CHECK(frames >= 2);
 }
 
 TEST_CASE("integration", sleep_wake_neutral) {
   test::SimHarness h(29);
-  h.cmd("sleep");
+  h.doubleTap();
   h.run(cfg::kFallAsleepCloseMs + cfg::kBacklightDimMs + 500);
   REQUIRE(h.state() == BehaviorState::Sleeping);
-  h.press(180, 180);
-  h.run(40);
+  h.doubleTap();
   CHECK(h.state() == BehaviorState::Waking);
-  h.run(120);
-  h.release();
   // Duplicate touches during waking are ignored.
-  h.run(200);
   h.tap();
   h.tap();
   CHECK(h.state() == BehaviorState::Waking);
-  h.run(cfg::kBacklightRestoreMs);
   CHECK(h.backlight.level() > cfg::kBacklightAwake * 0.9f);
   h.run(cfg::kWakeReactionAtMs);
   CHECK(h.state() == BehaviorState::Reacting || h.state() == BehaviorState::Awake);
@@ -198,17 +198,6 @@ TEST_CASE("integration", sleep_wake_neutral) {
   CHECK(h.state() == BehaviorState::Awake);
   CHECK(h.engine().zzzLevel() < 0.05f);
   CHECK(h.engine().computeFrame().eyes[0].halfH > cfg::kEyeHeight * 0.45f);
-}
-
-TEST_CASE("integration", drowsy_touch_wakes_immediately) {
-  test::SimHarness h(30);
-  h.run(cfg::kSleepTimeoutMs - cfg::kDrowsyDurationMs + 500);
-  REQUIRE(h.state() == BehaviorState::Drowsy);
-  h.tap();
-  h.run(50);
-  CHECK(h.state() == BehaviorState::Reacting);
-  h.run(kTapSettle + 50);
-  CHECK(h.emotion() != Emotion::Tired);
 }
 
 TEST_CASE("integration", rapid_taps_angry) {

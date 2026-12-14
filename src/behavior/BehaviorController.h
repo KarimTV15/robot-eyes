@@ -1,6 +1,11 @@
 // BehaviorController: non-blocking state machine that decides what the robot
-// does (boot, awake, idle, reactions, drowsy, sleep, wake). It never renders;
-// it only drives the EyesEngine through the PriorityArbiter.
+// does (boot, awake, idle, reactions, sleep, wake). It never renders; it only
+// drives the EyesEngine through the PriorityArbiter.
+//
+// Sleep is manual only: a double tap (exactly two taps) puts the robot to
+// sleep and a second double tap wakes it. Nothing else changes the sleep
+// state - no inactivity, no music, no BLE event (SLEEP_MODE.md). The console
+// 'sleep'/'wake' commands remain as explicit developer commands.
 #pragma once
 
 #include <cstdint>
@@ -33,15 +38,20 @@ class BehaviorController {
   void commandDemo(uint32_t now);
 
   BehaviorState state() const { return state_; }
+  SleepPhase sleepPhase() const;
+  // Number of sleep entries / wake-ups since reset (tests, soak).
+  uint32_t sleepCount() const { return sleepCount_; }
+  uint32_t wakeCount() const { return wakeCount_; }
   uint32_t stateTimeMs(uint32_t now) const { return now - stateStartMs_; }
   uint32_t lastInteractionMs() const { return lastInteractionMs_; }
-  // Counts as interaction (e.g. returning from another screen), so the
-  // robot does not fall asleep right away.
+  // Counts as interaction (e.g. returning from another screen); only used
+  // for the AWAKE -> IDLE delay, never for sleep.
   void noteInteraction(uint32_t now) { lastInteractionMs_ = now; }
   bool isAwake() const { return awakeFamily(); }
   float backlightLevel() const { return backlight_; }
   bool isDemoRunning() const { return arb_.sequenceRunning(Priority::Debug) && demo_; }
-  // True when nothing visible changes except slow Zzz: render at low FPS.
+  // True while fully asleep: only slow breathing and Zzz move, so the screen
+  // renders at a reduced (still animated) frame rate.
   bool wantsLowFrameRate() const;
   // Short description of what is animating right now (debug overlay).
   const char* animationLabel() const;
@@ -56,7 +66,8 @@ class BehaviorController {
   }
   void applyToEngine();
   void updateBacklight(uint32_t dtMs);
-  void wakeFromDrowsy(uint32_t now);
+  void goToSleep(uint32_t now);
+  void wakeUp(uint32_t now);
 
   EyesEngine& engine_;
   GestureRecognizer& gestures_;
@@ -70,9 +81,10 @@ class BehaviorController {
   uint32_t lastInteractionMs_ = 0;
   uint32_t lastUpdateMs_ = 0;
   bool bootOpened_ = false;
-  bool sleepSettled_ = false;
   int wakeStage_ = 0;
   bool demo_ = false;
+  uint32_t sleepCount_ = 0;
+  uint32_t wakeCount_ = 0;
 
   float backlight_ = 0.0f;
   float backlightTarget_ = 0.0f;

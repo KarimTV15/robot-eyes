@@ -1,7 +1,8 @@
 // Synthetic user for long-running stability tests. Produces realistic touch
 // gestures (taps, double taps, long presses, drags, swipes, rapid taps),
-// console commands and long pauses (so the robot also falls asleep), and
-// checks invariants of the running application every frame.
+// console commands and long pauses, and checks invariants of the running
+// application every frame - among them that the robot never falls asleep or
+// wakes up on its own (sleep is double-tap only, SLEEP_MODE.md).
 #pragma once
 
 #include <cstdint>
@@ -23,7 +24,7 @@ struct SoakStats {
   uint32_t swipes = 0;
   uint32_t rapidTaps = 0;
   uint32_t commands = 0;
-  uint32_t longPauses = 0;
+  uint32_t longPauses = 0;     // minutes without any input (must not cause sleep)
   uint32_t sleeps = 0;        // times the robot entered SLEEPING
   uint32_t wakes = 0;         // times it left SLEEPING
   uint32_t violations = 0;
@@ -63,6 +64,8 @@ class SoakDriver {
   uint32_t actionEnd_ = 0;
   bool active_ = false;
   int lastState_ = -1;
+  bool quiet_ = false;          // current action is a pause without input
+  int quietPhase_ = -1;         // sleep phase when the quiet pause began
   bool onTodo_ = false;
   ScreenId lastScreen_ = ScreenId::Eyes;
   uint32_t stateSince_ = 0;

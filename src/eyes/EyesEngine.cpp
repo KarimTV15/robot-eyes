@@ -37,6 +37,8 @@ void EyesEngine::reset(Emotion initial) {
   blinkAmount_ = 0.0f;
   zzzTarget_ = 0.0f;
   zzz_.reset(0.0f);
+  sleepBreathTarget_ = 0.0f;
+  sleepBreath_.reset(0.0f);
   timeMs_ = 0;
   scheduleNextBlink();
 }
@@ -151,6 +153,7 @@ void EyesEngine::update(uint32_t dtMs) {
 
   updateBlink(dtMs, face.blinkRate);
   zzz_.update(zzzTarget_, 0.5f, dt);
+  sleepBreath_.update(sleepBreathTarget_, 0.6f, dt);
 }
 
 void EyesEngine::buildEye(int index, const EyeParams& p, float offX, float offY, float shrink,
@@ -183,6 +186,16 @@ void EyesEngine::buildEye(int index, const EyeParams& p, float offX, float offY,
   if (blinkAmount_ > closed) closed = blinkAmount_;
   float h = fullH * (1.0f - closed);
   if (h < cfg::kClosedEyeThickness) h = cfg::kClosedEyeThickness;
+  float sleepGlow = 1.0f;
+  if (sleepBreath_.value > 0.01f) {
+    // In: 0 -> 1 -> 0 over one period (smooth, starts at rest).
+    const float s = 0.5f - 0.5f * std::cos(2.0f * ease::kPi *
+                                           phaseOf(timeMs_, static_cast<float>(cfg::kSleepBreathPeriodMs)));
+    const float k = sleepBreath_.value;
+    h += cfg::kSleepBreathSwellPx * s * k;
+    offY -= cfg::kSleepBreathBobPx * s * k;
+    sleepGlow = 1.0f + cfg::kSleepBreathGlow * (2.0f * s - 1.0f) * k;
+  }
 
   out.cx = homeX + p.offsetX * innerSign + offX;
   out.cy = homeY + p.offsetY + offY + bob;
@@ -198,7 +211,7 @@ void EyesEngine::buildEye(int index, const EyeParams& p, float offX, float offY,
   out.heart = p.heart;
   out.mirror = index == 1;
   out.rotation = index == 0 ? p.rotation : -p.rotation;
-  const float br = p.brightness;
+  const float br = p.brightness * sleepGlow;
   out.color = Color{p.color.r * br, p.color.g * br, p.color.b * br};
   out.glow = ease::clamp01(cfg::kGlowIntensity * p.glow);
   out.bounds = computeEyeBounds(out);

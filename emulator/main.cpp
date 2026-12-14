@@ -88,8 +88,8 @@ void printUsage() {
 
 void printKeys() {
   std::printf(
-      "Mouse: click = tap, double click = double tap, hold = long press,\n"
-      "       hold + move = eyes follow, fast drag = swipe, many clicks = angry\n"
+      "Mouse: click = tap, double click = sleep / wake up (the only way), triple click = wink/love,\n"
+      "       hold = long press, hold + move = eyes follow, fast drag = swipe, many clicks = angry\n"
       "Keys:  1 neutral 2 happy 3 sad 4 angry 5 tired 6 surprised 7 love 8 suspicious 9 wink\n"
       "       Space blink | arrows look | S sleep | W wake | D demo | F fps | F1 debug\n"
       "       R reset | N native 1:1 | P/F12 screenshot | H help | Esc quit\n"

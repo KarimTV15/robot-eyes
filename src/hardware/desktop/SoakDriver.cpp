@@ -23,6 +23,8 @@ void SoakDriver::startAction(uint32_t now, App& app) {
   keyCount_ = 0;
   actionStart_ = now;
   active_ = true;
+  quiet_ = false;
+  quietPhase_ = -1;
   ++stats_.actions;
   auto randomPoint = [&](int& x, int& y) {
     float a = rng_.range(0.0f, 6.2831853f);
@@ -153,8 +155,10 @@ void SoakDriver::startAction(uint32_t now, App& app) {
     ++stats_.commands;
   } else if (pick < 0.95f) {  // short pause
     end = rng_.rangeU32(2000, 12000);
-  } else {  // long pause: let the robot fall asleep
-    end = cfg::kSleepTimeoutMs + rng_.rangeU32(4000, 30000);
+    quiet_ = true;
+  } else {  // long pause: minutes without input - the robot must stay as it is
+    end = rng_.rangeU32(60000, 180000);
+    quiet_ = true;
     ++stats_.longPauses;
   }
   actionEnd_ = now + end + rng_.rangeU32(250, 2500);
@@ -214,22 +218,41 @@ void SoakDriver::check(uint32_t nowMs, App& app) {
     case BehaviorState::Waking:
       if (inState > 4000) violation("stuck in WAKING");
       break;
-    case BehaviorState::Drowsy:
-      if (inState > cfg::kDrowsyDurationMs + 1500) violation("stuck in DROWSY");
+    case BehaviorState::EnteringSleep:
+      if (inState > cfg::kFallAsleepCloseMs + 1500) violation("stuck in ENTERING_SLEEP");
       break;
     case BehaviorState::Awake:
     case BehaviorState::Idle:
     case BehaviorState::Reacting:
-      if (!eyes.gestures().isPressed() && !b.isDemoRunning() &&
-          nowMs - b.lastInteractionMs() > cfg::kSleepTimeoutMs + 3000) {
-        std::snprintf(msg, sizeof(msg), "did not fall asleep (state %s)", behaviorStateName(b.state()));
-        violation(msg);
-      }
       if (b.state() == BehaviorState::Reacting && inState > 30000) violation("stuck in REACTING");
       break;
     case BehaviorState::Sleeping:
       break;
   }
+  // Sleep is manual: while no input arrives, the sleep phase may only finish
+  // a transition that a double tap started (entering -> sleeping, waking ->
+  // awake), never begin one.
+  const int phase = static_cast<int>(b.sleepPhase());
+  if (quiet_ && !app.inTransition()) {
+    if (quietPhase_ < 0) {
+      quietPhase_ = phase;
+    } else if (phase != quietPhase_) {
+      const bool finishing = (quietPhase_ == static_cast<int>(SleepPhase::EnteringSleep) &&
+                              phase == static_cast<int>(SleepPhase::Sleeping)) ||
+                             (quietPhase_ == static_cast<int>(SleepPhase::Waking) &&
+                              phase == static_cast<int>(SleepPhase::Awake));
+      if (!finishing) {
+        std::snprintf(msg, sizeof(msg), "sleep phase changed without input (%s -> %s)",
+                      sleepPhaseName(static_cast<SleepPhase>(quietPhase_)),
+                      sleepPhaseName(static_cast<SleepPhase>(phase)));
+        violation(msg);
+      }
+      quietPhase_ = phase;
+    }
+  }
+  // The display never goes dark after boot, asleep or not.
+  if (b.state() != BehaviorState::Boot && b.backlightLevel() < cfg::kBacklightSleepMin - 0.001f)
+    violation("backlight below the sleep minimum");
   const FrameState fs = eyes.engine().computeFrame();
   for (int i = 0; i < 2; ++i) {
     const EyeFrame& e = fs.eyes[i];
