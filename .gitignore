@@ -1,19 +1,15 @@
-﻿build/
+build/
 .pio/
 .vscode/
 screenshots/
 test_output/
 *.user
 
-# iPhone app (Expo)
-app/node_modules/
-app/.expo/
-app/dist/
-app/ios/
-app/android/
-app/web-build/
-app/*.tsbuildinfo
-app/coverage/
+# iPhone web app (React + Vite)
+webapp/node_modules/
+webapp/dist/
+webapp/coverage/
+webapp/*.tsbuildinfo
 
 # signing material and secrets - never commit
 *.p12
