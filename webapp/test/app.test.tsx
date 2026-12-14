@@ -80,7 +80,7 @@ describe('App', () => {
   });
 
   it('searches (umlaut-insensitive) and filters', async () => {
-    await mount();
+    const { repo } = await mount();
     await addTask('Müll rausbringen');
     await addTask('Steuer machen');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search tasks' }), { target: { value: 'mull' } });
@@ -89,10 +89,12 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     await screen.findByText('Steuer machen');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Complete "Steuer machen"' }));
+    // Completing is async (IndexedDB): wait until it is stored before filtering.
+    await waitFor(async () => expect((await repo.all()).find((x) => x.title === 'Steuer machen')?.completed).toBe(true));
     const filter = screen.getByRole('group', { name: 'Filter' });
     fireEvent.click(within(filter).getByRole('button', { name: /done|completed/i }));
     await waitFor(() => expect(screen.queryByText('Müll rausbringen')).toBeNull());
-    expect(screen.getByText('Steuer machen')).toBeTruthy();
+    expect(await screen.findByText('Steuer machen')).toBeTruthy();
   });
 
   it('keeps tasks after a restart (new app instance, same database)', async () => {
