@@ -163,6 +163,7 @@ class SdlHostWindow : public IHostWindow {
       case SDLK_e: return HostKey::E;
       case SDLK_m: return HostKey::M;
       case SDLK_i: return HostKey::I;
+      case SDLK_k: return HostKey::K;
       case SDLK_F1: return HostKey::F1;
       case SDLK_F12: return HostKey::F12;
       case SDLK_ESCAPE: return HostKey::Escape;

@@ -36,6 +36,7 @@
 #include "hardware/desktop/DesktopPlatform.h"
 #include "hardware/desktop/SimBle.h"
 #include "hardware/desktop/SoakDriver.h"
+#include "hardware/desktop/WsBridge.h"
 #include "system/App.h"
 
 using namespace re;
@@ -53,9 +54,12 @@ struct Options {
   bool seedSet = false;
   int soakSeconds = 0;
   std::string screenshotDir;
+  std::string commandFile;  // lines appended here are executed (scripted demos)
   std::string dataDir = "robot_data";
   bool todo = true;
   bool fresh = false;
+  bool phone = true;        // built-in simulated iPhone
+  int wsPort = 8765;        // virtual BLE bridge for the web app (0 = off)
 };
 
 void printUsage() {
@@ -70,9 +74,14 @@ void printUsage() {
       "  --soak SECONDS    run automated random interactions, check invariants, then exit\n"
       "  --hidden          do not show the window (for --soak)\n"
       "  --screenshots DIR render every emotion / gaze direction to PNG files and exit\n"
+      "  --command-file F  execute lines appended to file F (like stdin; also 'swipe left|right|up|down',\n"
+      "                    'shot PATH.png'), for scripted demos\n"
       "  --data DIR        folder for the robot's stored task list (default robot_data)\n"
       "  --fresh           start with an empty robot (nothing read or written on disk)\n"
       "  --no-todo         eyes only (no to-do screen, no simulated iPhone)\n"
+      "  --no-phone        no built-in simulated iPhone (use the web app instead)\n"
+      "  --ws-port N       virtual BLE bridge for the web app on ws://127.0.0.1:N (default 8765)\n"
+      "  --no-bridge       disable the virtual BLE bridge\n"
       "  --help\n");
 }
 
@@ -86,6 +95,8 @@ void printKeys() {
       "To-do: T eyes/to-do | swipe right/left | Up/Down scroll (on the list) | click = complete\n"
       "       simulated iPhone: B in/out of range | A add task | X complete/reopen a task\n"
       "       M sample list | L large list | E empty list | I interrupt the next transfer\n"
+      "Web app: connects to the virtual BLE robot (ws://127.0.0.1:8765); while it is attached the\n"
+      "       built-in iPhone stays off. K drops the web app's BLE link.\n"
       "Console: type commands here (e.g. 'emo love', 'look -1 0', 'status', 'help')\n");
 }
 
@@ -118,6 +129,10 @@ bool parseArgs(int argc, char** argv, Options& o) {
       const char* v = next("--soak");
       if (!v) return false;
       o.soakSeconds = std::atoi(v);
+    } else if (a == "--command-file") {
+      const char* v = next("--command-file");
+      if (!v) return false;
+      o.commandFile = v;
     } else if (a == "--screenshots") {
       const char* v = next("--screenshots");
       if (!v) return false;
@@ -128,6 +143,14 @@ bool parseArgs(int argc, char** argv, Options& o) {
       o.dataDir = v;
     } else if (a == "--fresh") o.fresh = true;
     else if (a == "--no-todo") o.todo = false;
+    else if (a == "--no-phone") o.phone = false;
+    else if (a == "--no-bridge") o.wsPort = 0;
+    else if (a == "--ws-port") {
+      const char* v = next("--ws-port");
+      if (!v) return false;
+      o.wsPort = std::atoi(v);
+      if (o.wsPort < 0 || o.wsPort > 65535) o.wsPort = 0;
+    }
     else if (a == "--help" || a == "-h") {
       printUsage();
       std::exit(0);
@@ -165,6 +188,91 @@ class StdinReader {
   std::vector<std::string> lines_;
 };
 
+// Follows a text file like `tail -f`: every complete new line is a command.
+class CommandFile {
+ public:
+  explicit CommandFile(std::string path) : path_(std::move(path)) {}
+  bool active() const { return !path_.empty(); }
+  bool pop(std::string& out, uint32_t nowMs) {
+    if (!active()) return false;
+    if (queue_.empty() && nowMs - lastPollMs_ >= 100) {
+      lastPollMs_ = nowMs;
+      poll();
+    }
+    if (queue_.empty()) return false;
+    out = queue_.front();
+    queue_.erase(queue_.begin());
+    return true;
+  }
+
+ private:
+  void poll() {
+    std::FILE* f = std::fopen(path_.c_str(), "rb");
+    if (!f) return;
+    if (std::fseek(f, static_cast<long>(offset_), SEEK_SET) == 0) {
+      char buf[1024];
+      size_t n;
+      while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
+        partial_.append(buf, n);
+        offset_ += n;
+      }
+    }
+    std::fclose(f);
+    size_t nl;
+    while ((nl = partial_.find('\n')) != std::string::npos) {
+      std::string line = partial_.substr(0, nl);
+      while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+      if (line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF) line.erase(0, 3);  // UTF-8 BOM
+      if (!line.empty()) queue_.push_back(line);
+      partial_.erase(0, nl + 1);
+    }
+  }
+  std::string path_;
+  size_t offset_ = 0;
+  std::string partial_;
+  std::vector<std::string> queue_;
+  uint32_t lastPollMs_ = 0;
+};
+
+// A finger drag synthesized for scripted demos. It goes through DesktopTouch
+// and the GestureRecognizer exactly like a mouse drag.
+struct ScriptedSwipe {
+  bool active = false;
+  uint32_t start = 0;
+  int x0 = 0, y0 = 0, dx = 0, dy = 0;
+  static constexpr uint32_t kDurationMs = 220;
+  bool begin(const std::string& dir, uint32_t now) {
+    const int len = 140;
+    dx = dy = 0;
+    if (dir == "left") dx = -len;
+    else if (dir == "right") dx = len;
+    else if (dir == "up") dy = -len;
+    else if (dir == "down") dy = len;
+    else return false;
+    x0 = static_cast<int>(cfg::kDisplayCenterX) - dx / 2;
+    y0 = static_cast<int>(cfg::kDisplayCenterY) - dy / 2;
+    start = now;
+    active = true;
+    return true;
+  }
+  // Returns true while the swipe owns the touch input.
+  bool step(uint32_t now, DesktopTouch& touch) {
+    if (!active) return false;
+    const uint32_t t = now - start;
+    if (t >= kDurationMs + 40) {
+      active = false;
+      return false;
+    }
+    if (t >= kDurationMs) {
+      touch.set(false, x0 + dx, y0 + dy);
+    } else {
+      const float f = static_cast<float>(t) / kDurationMs;
+      touch.set(true, x0 + static_cast<int>(dx * f), y0 + static_cast<int>(dy * f));
+    }
+    return true;
+  }
+};
+
 // Simulated iPhone + BLE link + robot sync engine (same RobotLink code as the
 // ESP32 firmware). Large objects are static: no heap use in the loop.
 struct TodoWorld {
@@ -180,18 +288,57 @@ struct TodoWorld {
   IFileStore& store;
   RobotLink robot;
   SimBleLink* link = nullptr;
+  WsBridge* bridge = nullptr;  // virtual BLE robot for the web app
+  bool webAttached = false;
+  uint32_t seed = 0;
   bool phoneInRange = true;
   uint32_t lastDropMs = 0;
   uint32_t taskCounter = 0;
 
-  void begin(uint32_t now, uint32_t seed) {
+  void begin(uint32_t now, uint32_t rngSeed, bool withPhone, int wsPort) {
+    seed = rngSeed;
     static SimBleLink l(robot);  // after robot exists
     link = &l;
     if (!robot.begin(now, seed)) std::printf("todo: stored list was unreadable - starting empty\n");
-    phone().loadSample(now);
+    phoneInRange = withPhone;
+    if (withPhone) phone().loadSample(now);
+    if (wsPort > 0) {
+      static WsBridge b(robot);
+      if (b.listen(static_cast<uint16_t>(wsPort))) {
+        bridge = &b;
+        b.restartCtx = this;
+        b.onRestart = [](void* ctx, uint32_t t) {
+          auto* w = static_cast<TodoWorld*>(ctx);
+          // Simulated reboot: everything in RAM is gone, the store remains.
+          if (!w->robot.begin(t, w->seed ^ t)) std::printf("todo: stored list unreadable after restart\n");
+          std::printf("bridge: robot restarted (simulated) - %d tasks restored from storage\n", w->robot.state().count);
+        };
+        std::printf("Virtual BLE robot for the web app: ws://127.0.0.1:%d (simulator)\n", wsPort);
+      } else {
+        std::printf("Virtual BLE bridge: port %d busy - web app simulator unavailable\n", wsPort);
+      }
+    }
   }
   // Keeps the phone connected while "in range" (the real app reconnects too).
   void update(uint32_t now) {
+    if (bridge) {
+      bridge->poll(now);
+      const bool attached = bridge->clientOpen();
+      if (attached != webAttached) {
+        webAttached = attached;
+        if (attached) {
+          // One central at a time, as on the real robot: the built-in
+          // iPhone leaves, the web app becomes the robot's peer.
+          if (phone().connected()) phone().disconnect(now);
+          robot.setTransport(bridge);
+          std::printf("ble: built-in iPhone off while the web app is attached\n");
+        } else {
+          robot.setTransport(link);
+          lastDropMs = now;
+        }
+      }
+      if (webAttached) return;
+    }
     link->pump(now, 64);
     const bool wasConnected = phone().connected();
     phone().update(now);
@@ -333,6 +480,8 @@ int main(int argc, char** argv) {
   if (!parseArgs(argc, argv, opt)) return 2;
   if (!opt.screenshotDir.empty()) return renderScreenshots(opt.screenshotDir);
   if (!opt.seedSet) opt.seed = static_cast<uint32_t>(std::time(nullptr));
+  // Unbuffered output so tools reading a pipe (web app tests) see status lines at once.
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
 
   std::unique_ptr<IHostWindow> host = createHostWindow();
   if (!host->open("Robot Eyes Emulator", cfg::kDisplayWidth, cfg::kDisplayHeight, opt.scale,
@@ -372,7 +521,7 @@ int main(int argc, char** argv) {
   std::unique_ptr<TodoWorld> world;
   if (opt.todo) {
     world.reset(new TodoWorld(*store));
-    world->begin(clock.millis(), opt.seed);
+    world->begin(clock.millis(), opt.seed, opt.phone, opt.wsPort);
     app.attachTodo(&world->robot);
   }
   app.setShowDebug(opt.debug);
@@ -384,6 +533,16 @@ int main(int argc, char** argv) {
 
   StdinReader stdinReader;
   if (opt.soakSeconds == 0) stdinReader.start();
+  CommandFile commandFile(opt.commandFile);
+  if (commandFile.active()) {
+    if (std::FILE* f = std::fopen(opt.commandFile.c_str(), "ab")) std::fclose(f);  // create it if missing
+    // Start at the current end: earlier lines belong to an earlier session.
+    std::string skip;
+    while (commandFile.pop(skip, 100000)) {
+    }
+    std::printf("command file: %s\n", opt.commandFile.c_str());
+  }
+  ScriptedSwipe scriptedSwipe;
 
   SoakDriver soak(opt.seed ^ 0xA5A5A5A5u);
   const size_t memStart = processMemoryBytes();
@@ -447,10 +606,16 @@ int main(int argc, char** argv) {
             }
             break;
           case HostKey::I:
-            if (world) {
+            if (world && world->webAttached) {
+              world->bridge->faults().cutAfter = 3;
+              std::printf("bridge: the web app's next transfer will be interrupted\n");
+            } else if (world) {
               world->link->cutAfter(12);
               std::printf("ble: the next transfer will be interrupted\n");
             }
+            break;
+          case HostKey::K:
+            if (world && world->bridge) world->bridge->dropLink(now);
             break;
           case HostKey::S: std::snprintf(cmd, sizeof(cmd), "sleep"); break;
           case HostKey::W: std::snprintf(cmd, sizeof(cmd), "wake"); break;
@@ -487,10 +652,24 @@ int main(int argc, char** argv) {
     if (quit) break;
 
     if (opt.soakSeconds > 0) soak.step(now, touch, app);
-    else touch.set(ev.mouseDown, ev.mouseX, ev.mouseY);
+    else if (!scriptedSwipe.step(now, touch)) touch.set(ev.mouseDown, ev.mouseX, ev.mouseY);
 
+    // Emulator-only commands (scripted demos); everything else goes to the
+    // same console as on the ESP32.
+    auto execute = [&](const std::string& line) {
+      if (line.rfind("swipe ", 0) == 0) {
+        if (scriptedSwipe.begin(line.substr(6), now)) std::printf("> %s\n", line.c_str());
+        else std::printf("usage: swipe left|right|up|down\n");
+      } else if (line.rfind("shot ", 0) == 0) {
+        const std::string path = line.substr(5);
+        std::printf("%s: %s\n", writePngRGB565(path.c_str(), fb.data(), cfg::kDisplayWidth, cfg::kDisplayHeight) ? "screenshot saved" : "screenshot failed", path.c_str());
+      } else {
+        app.executeLine(line.c_str());
+      }
+    };
     std::string line;
-    while (stdinReader.pop(line)) app.executeLine(line.c_str());
+    while (stdinReader.pop(line)) execute(line);
+    if (!scriptedSwipe.active && commandFile.pop(line, now)) execute(line);
 
     if (world) world->update(now);
     if (app.tick() && opt.soakSeconds > 0) soak.check(now, app);

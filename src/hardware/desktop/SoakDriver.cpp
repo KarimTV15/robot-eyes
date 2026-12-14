@@ -32,9 +32,34 @@ void SoakDriver::startAction(uint32_t now, App& app) {
   int x, y;
   randomPoint(x, y);
   uint32_t end = 0;
-  const float pick = rng_.next01();
+  float pick = rng_.next01();
+  // Navigation tour: every 7th action swipes right (opens the to-do list);
+  // while the list is shown, actions scroll it, tap rows or swipe back left.
+  const bool onList = app.activeScreen() == ScreenId::Todo;
+  const bool tour = (stats_.actions % 7) == 0 && !onList;
 
-  if (pick < 0.24f) {  // tap
+  if (tour || (onList && pick < 0.25f)) {  // horizontal navigation swipe
+    const int dir = onList ? -1 : 1;  // left = back to the eyes, right = list
+    const int len = rng_.rangeInt(110, 160);
+    const uint32_t dur = rng_.rangeU32(140, 300);
+    x = static_cast<int>(cfg::kDisplayCenterX) - dir * len / 2;
+    y = static_cast<int>(cfg::kDisplayCenterY) + rng_.rangeInt(-30, 30);
+    addKey(0, true, x, y);
+    addKey(dur, true, x + dir * len, y);
+    addKey(dur + 10, false, x + dir * len, y);
+    end = dur + 10;
+    ++stats_.swipes;
+  } else if (onList && pick < 0.6f) {  // vertical drag: scroll the list
+    const int dy = rng_.rangeInt(-160, 160);
+    const uint32_t dur = rng_.rangeU32(200, 700);
+    x = static_cast<int>(cfg::kDisplayCenterX) + rng_.rangeInt(-40, 40);
+    y = static_cast<int>(cfg::kDisplayCenterY) - dy / 2;
+    addKey(0, true, x, y);
+    addKey(dur, true, x, y + dy);
+    addKey(dur + 10, false, x, y + dy);
+    end = dur + 10;
+    ++stats_.drags;
+  } else if (pick < 0.24f) {  // tap
     uint32_t hold = rng_.rangeU32(50, 160);
     addKey(0, true, x, y);
     addKey(hold, false, x, y);
