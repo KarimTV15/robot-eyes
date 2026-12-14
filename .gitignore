@@ -24,3 +24,6 @@ credentials.json
 
 # emulator: stored robot task list
 robot_data/
+
+# fertige Flash-Images (aus .pio/build kopiert)
+flash/
