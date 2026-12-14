@@ -73,27 +73,35 @@ void DashboardScreen::tileStatus(ui::Section s, uint32_t now, char* out, size_t 
         } else if (m.hasTrack) {
           std::snprintf(out, cap, "Pausiert");
         } else {
-          std::snprintf(out, cap, "Keine Wiedergabe");
+          std::snprintf(out, cap, "Gestoppt");
         }
+      } else if (m.status == MediaSourceStatus::Searching) {
+        std::snprintf(out, cap, "Suche \xE2\x80\xA6");
+      } else if (m.status == MediaSourceStatus::NotOffered) {
+        std::snprintf(out, cap, "Kein Dienst");
       } else {
-        std::snprintf(out, cap, "Keine Medien");
+        std::snprintf(out, cap, "Kein iPhone");
       }
       break;
     }
     case ui::Section::Tasks: {
+      // Tile subtitles must fit ~104 px: keep them short.
       if (!c.link) {
-        std::snprintf(out, cap, "Nicht verfügbar");
+        std::snprintf(out, cap, "Aus");
         break;
       }
       const int n = c.link->state().activeCount();
-      if (n == 0) std::snprintf(out, cap, "Alles erledigt");
-      else std::snprintf(out, cap, "%d offen", n);
-      if (n > 0) color = ui::colEye();
+      if (c.link->state().count == 0) {
+        std::snprintf(out, cap, "Keine");
+      } else {
+        std::snprintf(out, cap, "%d offen", n);
+        color = n > 0 ? ui::colEye() : ui::colOk();
+      }
       break;
     }
     case ui::Section::Bluetooth: {
       const bool on = c.link && c.link->connected();
-      std::snprintf(out, cap, "%s", on ? "Verbunden" : "Nicht verbunden");
+      std::snprintf(out, cap, "%s", on ? "Verbunden" : "Getrennt");
       if (on) color = ui::colOk();
       break;
     }

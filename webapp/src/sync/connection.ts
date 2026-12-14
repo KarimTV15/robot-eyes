@@ -193,7 +193,11 @@ export class ConnectionManager {
       const session = await this.connectors[d.kind].reconnect(d.id);
       if (!session) {
         // Browser cannot reconnect silently: ask for one tap.
-        this.engine.setError('Tippe auf „Roboter erneut verbinden“, um die Verbindung wiederherzustellen.');
+        this.engine.setError(
+          d.kind === 'simulator'
+            ? 'Tippe auf „Mit Simulation verbinden“, um die Verbindung wiederherzustellen.'
+            : 'Tippe auf „Roboter erneut verbinden“, um die Verbindung wiederherzustellen.',
+        );
         this.set({ reconnecting: false, needsGesture: true });
         return;
       }

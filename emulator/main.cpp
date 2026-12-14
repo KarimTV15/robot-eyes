@@ -76,7 +76,7 @@ void printUsage() {
       "  --hidden          do not show the window (for --soak)\n"
       "  --screenshots DIR render every emotion / gaze direction to PNG files and exit\n"
       "  --command-file F  execute lines appended to file F (like stdin; also 'swipe left|right|up|down',\n"
-      "                    'shot PATH.png'), for scripted demos\n"
+      "                    'shot PATH.png', 'fault cut N', 'fault disconnect'), for scripted demos\n"
       "  --data DIR        folder for the robot's stored task list (default robot_data)\n"
       "  --fresh           start with an empty robot (nothing read or written on disk)\n"
       "  --no-todo         eyes only (no to-do screen, no simulated iPhone)\n"
@@ -686,6 +686,19 @@ int main(int argc, char** argv) {
       if (line.rfind("swipe ", 0) == 0) {
         if (scriptedSwipe.begin(line.substr(6), now)) std::printf("> %s\n", line.c_str());
         else std::printf("usage: swipe left|right|up|down\n");
+      } else if (line.rfind("fault ", 0) == 0) {
+        // Same faults as the I / K keys, for scripted demos.
+        const std::string f = line.substr(6);
+        int n = 0;
+        if (world && world->webAttached && std::sscanf(f.c_str(), "cut %d", &n) == 1 && n > 0) {
+          world->bridge->faults().cutAfter = n;
+          std::printf("bridge: the web app's next transfer will be cut after %d frames\n", n);
+        } else if (world && world->webAttached && f == "disconnect") {
+          world->bridge->dropLink(now);
+          std::printf("bridge: web app link dropped\n");
+        } else {
+          std::printf("usage: fault cut N | fault disconnect (needs the web app attached)\n");
+        }
       } else if (line.rfind("shot ", 0) == 0) {
         const std::string path = line.substr(5);
         std::printf("%s: %s\n", writePngRGB565(path.c_str(), fb.data(), cfg::kDisplayWidth, cfg::kDisplayHeight) ? "screenshot saved" : "screenshot failed", path.c_str());

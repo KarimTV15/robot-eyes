@@ -11,7 +11,7 @@ namespace re {
 
 namespace {
 
-constexpr int kRowH = 30;
+constexpr int kRowH = 27;
 constexpr int kRowsLeft = 58;
 constexpr int kRowsRight = 302;
 
@@ -31,16 +31,21 @@ int InfoScreen::hitTest(int x, int y) const { return ui::hitBack(x, y) ? kBackBu
 
 void InfoScreen::drawRows(Canvas& c, Painter& p, const InfoRow* rows, int count, int top) {
   const Font& f = fontSmall();
+  // One column for all rows, as wide as the round edge allows at the
+  // tightest row (each text line spans base-15 .. base+5).
+  int l = kRowsLeft, r = kRowsRight;
   for (int i = 0; i < count; ++i) {
     const int base = top + i * kRowH;
-    // Rows follow the round edge: the text line (base-15 .. base+5) must fit.
     const float yTop = static_cast<float>(base - 15) - ui::kCy, yBot = static_cast<float>(base + 5) - ui::kCy;
     const float dy = std::fabs(yTop) > std::fabs(yBot) ? std::fabs(yTop) : std::fabs(yBot);
     const float rr = cfg::kSafeRadius - 6.0f;
     const float half = dy < rr ? std::sqrt(rr * rr - dy * dy) : 0.0f;
-    int l = static_cast<int>(ui::kCx - half + 6.0f), r = static_cast<int>(ui::kCx + half - 6.0f);
-    if (l < kRowsLeft) l = kRowsLeft;
-    if (r > kRowsRight) r = kRowsRight;
+    const int rl = static_cast<int>(ui::kCx - half + 6.0f), rrr = static_cast<int>(ui::kCx + half - 6.0f);
+    if (rl > l) l = rl;
+    if (rrr < r) r = rrr;
+  }
+  for (int i = 0; i < count; ++i) {
+    const int base = top + i * kRowH;
     f.draw(c, l, base, rows[i].label, ui::colDim(), 255, c.bounds());
     char fit[48];
     const int lw = f.measure(rows[i].label);
@@ -164,7 +169,7 @@ void DeviceScreen::draw(Canvas& c, Painter& p, uint32_t now) {
   rows[n].label = "Akku";
   std::snprintf(rows[n].value, sizeof(rows[n].value), "keine Messung");
   rows[n++].color = ui::colDim();
-  drawRows(c, p, rows, n, 130);
+  drawRows(c, p, rows, n, 122);  // 7 rows: the last must stay off the round edge
 }
 
 }  // namespace re

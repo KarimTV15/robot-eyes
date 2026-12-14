@@ -53,7 +53,7 @@ export function phaseHeadline(s: SyncStatus, c: ConnectionState): { title: strin
       return { title: 'Sync-Fehler', text: s.lastError ?? 'Etwas ist schiefgelaufen. Deine Aufgaben sind auf diesem iPhone sicher.' };
     default:
       if (c.reconnecting) return { title: 'Verbinde erneut …', text: `${name} ist außer Reichweite. Neuer Versuch läuft.` };
-      if (c.device) return { title: 'Nicht verbunden', text: s.lastError ? `${s.lastError}. Deine Aufgaben sind auf diesem iPhone sicher.` : 'Deine Aufgaben sind auf diesem iPhone sicher.' };
+      if (c.device) return { title: 'Nicht verbunden', text: s.lastError ? `${s.lastError.replace(/[.!]+$/, '')}. Deine Aufgaben sind auf diesem iPhone sicher.` : 'Deine Aufgaben sind auf diesem iPhone sicher.' };
       return { title: 'Noch kein Roboter', text: 'Verbinde deine Robot Eyes, um deine Aufgaben auf dem runden Display zu sehen.' };
   }
 }
