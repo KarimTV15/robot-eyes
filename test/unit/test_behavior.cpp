@@ -1,3 +1,6 @@
+#include <cstring>
+
+#include "behavior/IdleBehavior.h"
 #include "behavior/PriorityArbiter.h"
 #include "config.h"
 #include "support/SimHarness.h"
@@ -148,4 +151,71 @@ TEST_CASE("unit", behavior_reaction_does_not_reset_gaze_or_blink) {
   h.run(8);
   CHECK(h.engine().isBlinking());           // blink not interrupted
   CHECK_NEAR(h.engine().gaze().x, gx, 0.05);  // gaze not reset
+}
+
+// Idle personality: over a long time every idle action shows up, no action
+// directly repeats (except looking around), and the cooldowns hold.
+TEST_CASE("unit", idle_personality_variety_and_cooldowns) {
+  Random rng(77);
+  EyesEngine engine(rng);
+  PriorityArbiter arb;
+  IdleBehavior idle(rng, engine);
+  constexpr int kCount = static_cast<int>(IdleBehavior::Action::Count);
+  int used[kCount] = {};
+  uint32_t lastAt[kCount] = {};
+  bool cooldownBroken = false, repeated = false;
+  uint32_t lastCount = 0;
+  IdleBehavior::Action prev = IdleBehavior::Action::Count;
+  idle.start(1);
+  for (uint32_t now = 1; now < 60u * 60u * 1000u; now += 20) {  // one simulated hour
+    arb.update(now);
+    idle.update(now, arb);
+    engine.update(20);
+    if (idle.actionCount() != lastCount) {
+      lastCount = idle.actionCount();
+      const IdleBehavior::Action a = idle.lastAction();
+      const int i = static_cast<int>(a);
+      if (a == prev && a != IdleBehavior::Action::LookAround) repeated = true;
+      // the expressive actions have cooldowns of at least 12 s
+      if (a == IdleBehavior::Action::HappyBounce || a == IdleBehavior::Action::SleepyMoment ||
+          a == IdleBehavior::Action::PlayfulWink || a == IdleBehavior::Action::SurpriseWiden)
+        if (lastAt[i] && now - lastAt[i] < 12000) cooldownBroken = true;
+      lastAt[i] = now;
+      ++used[i];
+      prev = a;
+    }
+  }
+  for (int i = 0; i < kCount; ++i) CHECK(used[i] > 0);
+  CHECK(!repeated);
+  CHECK(!cooldownBroken);
+  // Calm looking around stays the most common action.
+  for (int i = 1; i < kCount; ++i) CHECK(used[0] > used[i]);
+}
+
+// Stopping the idle behavior in the middle of a multi-step animation clears
+// its requests and does not resume the animation later.
+TEST_CASE("unit", idle_animation_is_interruptible) {
+  Random rng(5);
+  EyesEngine engine(rng);
+  PriorityArbiter arb;
+  IdleBehavior idle(rng, engine);
+  idle.start(1);
+  uint32_t now = 1;
+  bool sawAnim = false;
+  for (; now < 600000 && !sawAnim; now += 20) {
+    arb.update(now);
+    idle.update(now, arb);
+    const char* l = arb.resolveGaze().label;
+    sawAnim = l && std::strcmp(l, "idle:anim") == 0;
+  }
+  REQUIRE(sawAnim);
+  idle.stop(arb);
+  CHECK(arb.resolveGaze().source != Priority::Idle);
+  CHECK(arb.resolveEmotion().source != Priority::Idle);
+  for (int i = 0; i < 100; ++i) {
+    now += 20;
+    arb.update(now);
+    idle.update(now, arb);  // stopped: nothing new
+  }
+  CHECK(arb.resolveGaze().source != Priority::Idle);
 }

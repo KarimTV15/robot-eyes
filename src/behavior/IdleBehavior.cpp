@@ -10,13 +10,27 @@ namespace {
 const float kDirs[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1},
                            {-0.75f, -0.75f}, {0.75f, -0.75f}, {-0.75f, 0.75f}, {0.75f, 0.75f}};
 
+// Calm actions dominate; the expressive ones are rarer and have cooldowns,
+// so the robot feels spontaneous without fidgeting.
 const float kBaseWeights[static_cast<int>(IdleBehavior::Action::Count)] = {
-    40.0f,  // LookAround
-    16.0f,  // LookCenter
-    10.0f,  // DoubleBlink
-    9.0f,   // HappyGlance
-    12.0f,  // CuriousLook
-    5.0f,   // SuspiciousGlance
+    34.0f,  // LookAround
+    12.0f,  // LookCenter
+    9.0f,   // DoubleBlink
+    6.0f,   // HappyGlance
+    8.0f,   // CuriousLook
+    4.0f,   // SuspiciousGlance
+    8.0f,   // CuriousScan
+    5.0f,   // HappyBounce
+    4.0f,   // SleepyMoment
+    8.0f,   // LookAtUser
+    3.0f,   // PlayfulWink
+    2.0f,   // SurpriseWiden
+};
+
+// Minimum time between two uses of the same action (0 = only the
+// no-immediate-repeat rule).
+const uint32_t kCooldownMs[static_cast<int>(IdleBehavior::Action::Count)] = {
+    0, 0, 6000, 12000, 8000, 15000, 12000, 20000, 30000, 10000, 25000, 30000,
 };
 
 }  // namespace
@@ -29,6 +43,12 @@ const char* IdleBehavior::actionName(Action a) {
     case Action::HappyGlance: return "happy";
     case Action::CuriousLook: return "curious";
     case Action::SuspiciousGlance: return "suspicious";
+    case Action::CuriousScan: return "scan";
+    case Action::HappyBounce: return "bounce";
+    case Action::SleepyMoment: return "sleepy";
+    case Action::LookAtUser: return "user";
+    case Action::PlayfulWink: return "wink";
+    case Action::SurpriseWiden: return "widen";
     case Action::Count: break;
   }
   return "none";
@@ -43,10 +63,11 @@ void IdleBehavior::start(uint32_t now) {
 void IdleBehavior::stop(PriorityArbiter& arb) {
   if (!running_) return;
   running_ = false;
+  stepCount_ = stepPos_ = 0;  // an interrupted animation is not resumed
   arb.clear(Priority::Idle);
 }
 
-IdleBehavior::Action IdleBehavior::pickAction() {
+IdleBehavior::Action IdleBehavior::pickAction(uint32_t now) {
   float weights[static_cast<int>(Action::Count)];
   float total = 0.0f;
   for (int i = 0; i < static_cast<int>(Action::Count); ++i) {
@@ -57,6 +78,7 @@ IdleBehavior::Action IdleBehavior::pickAction() {
     // different direction) but less often.
     if (history_[0] == a) w *= (a == Action::LookAround) ? 0.45f : 0.0f;
     else if (history_[1] == a || history_[2] == a) w *= 0.5f;
+    if (kCooldownMs[i] && lastUsedMs_[i] && now - lastUsedMs_[i] < kCooldownMs[i]) w = 0.0f;
     weights[i] = w;
     total += w;
   }
@@ -68,8 +90,58 @@ IdleBehavior::Action IdleBehavior::pickAction() {
   return Action::LookAround;
 }
 
+void IdleBehavior::addGaze(uint16_t at, uint16_t hold, float gx, float gy, float smooth) {
+  if (stepCount_ >= kMaxSteps) return;
+  Step& s = steps_[stepCount_++];
+  s = Step{};
+  s.kind = Step::Gaze;
+  s.atMs = at;
+  s.holdMs = hold;
+  s.gx = gx;
+  s.gy = gy;
+  s.smooth = smooth;
+}
+
+void IdleBehavior::addFeel(uint16_t at, uint16_t hold, Emotion e, float intensity) {
+  if (stepCount_ >= kMaxSteps) return;
+  Step& s = steps_[stepCount_++];
+  s = Step{};
+  s.kind = Step::Feel;
+  s.atMs = at;
+  s.holdMs = hold;
+  s.emotion = e;
+  s.intensity = intensity;
+}
+
+void IdleBehavior::addBlink(uint16_t at) {
+  if (stepCount_ >= kMaxSteps) return;
+  Step& s = steps_[stepCount_++];
+  s = Step{};
+  s.kind = Step::Blink;
+  s.atMs = at;
+}
+
+void IdleBehavior::runSteps(uint32_t now, PriorityArbiter& arb) {
+  while (stepPos_ < stepCount_ && now - stepsStartMs_ >= steps_[stepPos_].atMs) {
+    const Step& s = steps_[stepPos_++];
+    switch (s.kind) {
+      case Step::Gaze:
+        arb.setGaze(Priority::Idle, s.gx, s.gy, s.holdMs, now, "idle:anim", s.smooth);
+        break;
+      case Step::Feel:
+        arb.setEmotion(Priority::Idle, s.emotion, s.intensity, s.holdMs, now, "idle:anim");
+        break;
+      case Step::Blink:
+        if (!engine_.isBlinking()) engine_.blink(false);
+        break;
+    }
+  }
+}
+
 void IdleBehavior::perform(Action a, uint32_t now, PriorityArbiter& arb, uint32_t& busyMs) {
   busyMs = 0;
+  stepCount_ = stepPos_ = 0;
+  stepsStartMs_ = now;
   switch (a) {
     case Action::LookAround: {
       int d = rng_.rangeInt(0, 7);
@@ -79,7 +151,14 @@ void IdleBehavior::perform(Action a, uint32_t now, PriorityArbiter& arb, uint32_
       float gx = kDirs[d][0] * mag + rng_.range(-0.1f, 0.1f);
       float gy = kDirs[d][1] * mag + rng_.range(-0.1f, 0.1f);
       busyMs = rng_.rangeU32(cfg::kIdleLookHoldMinMs, cfg::kIdleLookHoldMaxMs);
-      arb.setGaze(Priority::Idle, gx, gy, busyMs, now, "idle:look");
+      if (rng_.chance(0.3f)) {
+        // Anticipation: a tiny counter-move before the real look.
+        addGaze(0, 160, -gx * 0.12f, -gy * 0.12f, 0.06f);
+        addGaze(140, static_cast<uint16_t>(busyMs), gx, gy);
+        busyMs += 140;
+      } else {
+        arb.setGaze(Priority::Idle, gx, gy, busyMs, now, "idle:look");
+      }
       break;
     }
     case Action::LookCenter: {
@@ -111,14 +190,66 @@ void IdleBehavior::perform(Action a, uint32_t now, PriorityArbiter& arb, uint32_
       busyMs = cfg::kIdleExpressionMs + 200;
       arb.setEmotion(Priority::Idle, Emotion::Suspicious, 0.85f, busyMs, now, "idle:suspicious");
       break;
+    case Action::CuriousScan: {
+      const float s = rng_.chance(0.5f) ? 1.0f : -1.0f;  // which side first
+      const float y = rng_.range(-0.25f, 0.1f);
+      const uint16_t hold = static_cast<uint16_t>(rng_.rangeU32(550, 900));
+      addFeel(0, 2600, Emotion::Surprised, 0.25f);
+      addGaze(0, hold + 200, -0.85f * s, y);
+      addGaze(hold + 150, hold + 200, 0.85f * s, y);
+      uint16_t t = static_cast<uint16_t>(2 * hold + 300);
+      if (rng_.chance(0.35f)) {  // a second, quicker look back
+        addGaze(t, 500, -0.6f * s, y);
+        t += 450;
+      }
+      addGaze(t, 600, 0.0f, 0.0f);
+      busyMs = t + 600u;
+      break;
+    }
+    case Action::HappyBounce:
+      addFeel(0, 1500, Emotion::Happy, 1.0f);
+      addGaze(60, 200, 0.0f, -0.28f, 0.045f);  // hop up...
+      addGaze(220, 200, 0.0f, 0.06f, 0.045f);  // ...land...
+      addGaze(380, 200, 0.0f, -0.16f, 0.045f); // ...a smaller hop
+      addGaze(540, 900, 0.0f, 0.0f, 0.06f);
+      busyMs = 1500;
+      break;
+    case Action::SleepyMoment:
+      addFeel(0, 2400, Emotion::Tired, 0.75f);
+      addGaze(0, 2400, rng_.range(-0.2f, 0.2f), 0.35f, 0.4f);
+      addBlink(1100);
+      addFeel(2300, 500, Emotion::Surprised, 0.3f);  // "oh, I'm awake"
+      busyMs = 2800;
+      break;
+    case Action::LookAtUser:
+      lastDir_ = -1;
+      addGaze(0, 1500, 0.0f, -0.05f, 0.08f);
+      addFeel(120, 1300, Emotion::Surprised, 0.2f);
+      addBlink(900);
+      busyMs = 1500;
+      break;
+    case Action::PlayfulWink:
+      addGaze(0, 900, rng_.chance(0.5f) ? 0.3f : -0.3f, -0.1f);
+      addFeel(100, 650, Emotion::Wink, 1.0f);
+      addFeel(750, 500, Emotion::Happy, 0.7f);
+      busyMs = 1250;
+      break;
+    case Action::SurpriseWiden:
+      addFeel(0, 700, Emotion::Surprised, 1.0f);
+      addGaze(0, 700, 0.0f, -0.1f, 0.05f);
+      busyMs = 900;
+      break;
     case Action::Count: break;
   }
+  runSteps(now, arb);  // the first steps start right away
 }
 
 void IdleBehavior::update(uint32_t now, PriorityArbiter& arb) {
   if (!running_) return;
+  runSteps(now, arb);
   if (static_cast<int32_t>(now - nextActionMs_) < 0) return;
-  Action a = pickAction();
+  Action a = pickAction(now);
+  lastUsedMs_[static_cast<int>(a)] = now ? now : 1;
   uint32_t busy = 0;
   perform(a, now, arb, busy);
   history_[2] = history_[1];

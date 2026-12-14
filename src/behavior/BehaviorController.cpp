@@ -136,9 +136,22 @@ void BehaviorController::handleGesture(const GestureEvent& ev, uint32_t now) {
 
   switch (ev.type) {
     case GestureType::Tap: {
-      Emotion e = rng_.chance(0.5f) ? Emotion::Happy : Emotion::Surprised;
-      arb_.setEmotion(Priority::Gesture, e, 1.0f, cfg::kTapReactionMs, now,
-                      e == Emotion::Happy ? "tap:happy" : "tap:surprised");
+      // Mostly alternate, so repeated taps do not show the same face.
+      const bool happy = lastTapHappy_ ? rng_.chance(0.3f) : rng_.chance(0.7f);
+      lastTapHappy_ = happy;
+      const Emotion e = happy ? Emotion::Happy : Emotion::Surprised;
+      arb_.setEmotion(Priority::Gesture, e, 1.0f, cfg::kTapReactionMs, now, happy ? "tap:happy" : "tap:surprised");
+      // Glance toward the touched spot.
+      float gx = (ev.x - cfg::kDisplayCenterX) / cfg::kFollowRangePx;
+      float gy = (ev.y - cfg::kDisplayCenterY) / cfg::kFollowRangePx;
+      const float len = std::sqrt(gx * gx + gy * gy);
+      if (len > 1.0f) {
+        gx /= len;
+        gy /= len;
+      }
+      if constexpr (cfg::kTapLookStrength > 0.0f)
+        arb_.setGaze(Priority::Gesture, gx * cfg::kTapLookStrength, gy * cfg::kTapLookStrength, cfg::kTapLookMs, now,
+                     "tap:look", 0.06f);
       break;
     }
     case GestureType::DoubleTap: {

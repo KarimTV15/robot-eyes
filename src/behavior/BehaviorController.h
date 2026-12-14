@@ -66,6 +66,7 @@ class BehaviorController {
 
   BehaviorState state_ = BehaviorState::Boot;
   uint32_t stateStartMs_ = 0;
+  bool lastTapHappy_ = false;
   uint32_t lastInteractionMs_ = 0;
   uint32_t lastUpdateMs_ = 0;
   bool bootOpened_ = false;

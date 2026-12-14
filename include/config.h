@@ -136,6 +136,10 @@ constexpr uint32_t kIdleExpressionMs = 1400;
 
 // Reactions.
 constexpr uint32_t kTapReactionMs = 1500;
+// After a tap the eyes glance toward the touched spot for this long, scaled
+// by kTapLookStrength (0 = no glance).
+constexpr uint32_t kTapLookMs = 650;
+constexpr float kTapLookStrength = 0.55f;
 constexpr uint32_t kDoubleTapReactionMs = 1900;
 constexpr uint32_t kWinkReactionMs = 900;
 constexpr uint32_t kSwipeLookMs = 900;
