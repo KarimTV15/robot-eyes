@@ -1,12 +1,13 @@
 # BLE_PROTOCOL — Robot To-Do Sync, Protokollversion 1
 
-Verbindliche Spezifikation für die Synchronisation zwischen der iPhone-App (BLE Central / GATT Client) und dem Roboter (ESP32-S3, BLE Peripheral / GATT Server).
+Verbindliche Spezifikation für die Synchronisation zwischen der iPhone-Web-App „Robot Tasks“ (BLE Central / GATT Client, Web Bluetooth in Bluefy) und dem Roboter (ESP32-S3, BLE Peripheral / GATT Server).
 
 Implementierungen:
 - Roboter: `src/protocol/`, `src/sync/` (C++). Dieselbe Implementierung läuft im Emulator und in den Tests.
-- iPhone: `app/src/protocol/`, `app/src/sync/` (TypeScript), Transport in `app/modules/robot-ble/` (Swift/CoreBluetooth).
+- Web-App: `webapp/src/protocol/` (Framing, CRC), `webapp/src/sync/engine.ts` (Ablauf), Transporte in `webapp/src/ble/` (`webBluetooth.ts` für echtes BLE, `simulator.ts` für den virtuellen Roboter im Emulator).
+- Virtueller Roboter: `src/hardware/desktop/WsBridge.cpp` (Abschnitt 11). Echter Roboter: `src/hardware/esp32/Esp32BleTransport.cpp`.
 
-Konstanten: `include/protocol_config.h` (C++) bzw. `app/src/protocol/constants.ts` (TS). Beide müssen übereinstimmen. Der Cross-Language-Test (`app/src/__tests__/interop.test.ts` gegen `robot_link_cli`) prüft das.
+**Eine einzige Quelle für alle Konstanten:** `protocol/protocol.json` (UUIDs, Framing, Grenzen, Timeouts, NACK-Codes). `node tools/gen_protocol.mjs` erzeugt daraus `include/protocol_generated.h` (C++) und `webapp/src/protocol/generated.ts` (TS); `--check` schlägt fehl, wenn eine Datei veraltet ist (läuft in `npm run build` und im Test `webapp/test/protocol.test.ts`, der auch die UUIDs in diesem Dokument prüft). Die Interop-Tests (`webapp/test/interop.test.ts`) lassen den TypeScript-Code gegen den echten C++-Roboter laufen.
 
 ---
 
@@ -123,10 +124,11 @@ Alle Zeitstempel sind **Unix-Millisekunden** (ganzzahlig). Abweichend vom Beispi
 
 | Nachricht | Antwort (über `ACK`) |
 |---|---|
-| `{"type":"hello","v":1,"time":<ms>,"tzOffsetMin":<min>,"clientId":"<uuid>"}` | `{"type":"hello","tx":n,"v":1,"storeId":"…","syncId":"…","revision":R,"pending":k,"taskCount":c}` |
+| `{"type":"hello","v":1,"time":<ms>,"tzOffsetMin":<min>,"clientId":"<uuid>"}` | `{"type":"hello","tx":n,"v":1,"storeId":"…","syncId":"…","revision":R,"pending":k,"taskCount":c,"frame":F}` |
 | `{"type":"getChanges"}` | `{"type":"changes","tx":n,"changes":[{"seq":s,"id":"…","completed":true,"changedAt":<ms>,"baseEditedAt":<ms>}]}` |
 | `{"type":"changesAck","upTo":s,"results":[{"seq":s,"applied":true}]}` | `{"type":"ack","tx":n,"ok":true}` |
 
+- `hello.frame` (ab Firmware 0.3.0, optional) ist die größte Frame-Größe, die der Roboter auf dieser Verbindung annimmt (ATT-MTU − 3, begrenzt auf 20…244). Web Bluetooth kennt die MTU nicht; die Web-App sendet `hello` daher mit 20-Byte-Frames und nutzt danach `frame`. Fehlt das Feld, bleibt sie bei 20 Byte.
 - `hello.time` stellt die Uhr des Roboters (für „heute fällig“ und `changedAt`). `tzOffsetMin` ist der Offset der lokalen Zeitzone in Minuten östlich von UTC (z. B. 60 für MEZ), optional.
 - `syncId` ist `""` und `revision` 0, solange der Roboter noch keinen Snapshot hat.
 
@@ -221,3 +223,40 @@ Der Roboter darf nur `completed` umschalten (Tippen auf eine Aufgabe).
 - `v` in `INFO` und `hello` ist die Protokoll-Hauptversion. Bei abweichender Hauptversion synchronisiert die App nicht und zeigt „Roboter-Firmware aktualisieren“ bzw. „App aktualisieren“ an.
 - Neue optionale Felder sind innerhalb von Version 1 erlaubt; Empfänger ignorieren unbekannte Felder.
 - Das Frame-Magic `0xB1` kodiert die Framing-Version 1.
+
+## 11. Virtueller Roboter (Entwicklung ohne Hardware)
+
+Ein Browser kann kein simuliertes BLE-Gerät ansprechen. Deshalb bietet der Desktop-Emulator eine **klar getrennte Entwicklungs-Verbindung**: einen WebSocket-Server nur auf `ws://127.0.0.1:8765` (Loopback, aus dem Netz nicht erreichbar; `--ws-port N`, `--no-bridge`). Er bildet die GATT-Operationen 1:1 ab; dahinter läuft **derselbe** `RobotLink`-Code wie auf dem ESP32. Frames, CRC, Acks, Retries und Speicherung sind also echt – nur die Funkstrecke ist ersetzt. Die App kennzeichnet diese Verbindung überall als „Simulator“.
+
+Binäre Nachrichten (1 Byte Opcode, Characteristic-IDs: INFO 0, STATUS 1, COMMAND 2, DATA 3, ACK 4):
+
+| Richtung | Opcode | Inhalt |
+|---|---|---|
+| App → Emulator | `0x01` connect | u16 ATT-MTU |
+| | `0x02` disconnect | — |
+| | `0x03` read | chr |
+| | `0x04` write | chr, u16 reqId, Frame |
+| | `0x05` subscribe | chr, on |
+| | `0x06` fault | JSON (siehe unten) |
+| Emulator → App | `0x80` device | JSON (Name, Simulator-Kennung) |
+| | `0x81` connected | u16 ATT-MTU |
+| | `0x82` notify / `0x83` value | chr, Wert |
+| | `0x84` writeResult | u16 reqId, ok |
+| | `0x85` subscribed | chr, on |
+| | `0x86` disconnected | — |
+| | `0x87` faultResult | JSON: Zustand des Roboters (Aufgabenliste, Revision, syncId, ausstehende Änderungen, Anzeige) |
+
+Fehlerinjektion (`fault`, nur für Tests und die Demo): `{"drop":n}` verwirft die nächsten n Frames, `{"corrupt":true}` kippt ein Bit, `{"duplicate":true}` liefert einen Frame doppelt, `{"cutAfter":n}` trennt nach n Frames, `{"disconnect":true}` trennt sofort, `{"restart":true}` startet den Roboter neu und lädt die Liste aus dem Speicher, `{"toggle":"<id>"}` simuliert ein Tippen auf eine Aufgabe am Roboter. Eine Verbindung zur Zeit, wie beim echten Roboter.
+
+## 12. Speicherung am Roboter
+
+- ESP32: LittleFS auf der Partition `spiffs` der Standard-Partitionstabelle, Verzeichnis `/todo`. Emulator: Ordner `robot_data/` (bzw. `--data DIR`).
+- `DualSlotStore` schreibt jede Datei abwechselnd in zwei Slots (`name.a`/`name.b`) mit Kopf `RSL1 | Generation | Länge | CRC32`. Geschrieben wird immer der ältere Slot; danach wird er zurückgelesen und geprüft. Beim Laden gewinnt der gültige Slot mit der höchsten Generation. Ein abgebrochener Schreibvorgang (Stromausfall) zerstört also höchstens die neue Kopie, nie den letzten gültigen Stand. Getestet mit einem Abbruch an jeder Byte-Position (`test_dual_slot_store.cpp`).
+- Gespeichert werden der zuletzt **vollständig bestätigte** Snapshot (höchstens 100 Aufgaben, Titel ≤ 120 Byte) und die Warteschlange der Roboter-Änderungen. Ein Snapshot oder Delta wird erst übernommen, nachdem alle Frames angekommen sind, Länge und CRC stimmen und das JSON vollständig gültig ist.
+
+## 13. Sicherheit
+
+- Ohne Kopplung sind nur `INFO` (zur Identitätsprüfung) lesbar. Die App prüft vor jeder Synchronisation `p == "robot-todo"`, die Hauptversion und das Format der `storeId`; andere Geräte bekommen keine Aufgabendaten.
+- Die Firmware-Umgebungen `robot_eyes_185` / `robot_eyes_185c` verlangen Kopplung mit Passkey (Abschnitt 1). `robot_eyes_185_open` / `robot_eyes_185c_open` lassen sie für die Fehlersuche weg.
+- **Nicht verifiziert:** ob Bluefy den iOS-Kopplungsdialog beim Zugriff auf verschlüsselte Characteristics zuverlässig auslöst. Bluefys Dokumentation sagt dazu nichts. Erst der Test mit dem echten Board und iPhone zeigt das; als Ausweichweg gibt es die `_open`-Umgebungen.
+

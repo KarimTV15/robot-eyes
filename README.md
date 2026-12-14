@@ -7,6 +7,17 @@ Zwei ausdrucksstarke blaue Roboteraugen auf einem runden 360×360-Display. Sie b
 *Obere Reihe: neutral, happy, sad, angry, tired, surprised. Mitte: love, suspicious, wink, Blick links, rechts, oben. Unten: Blick unten und diagonal, Schlaf.*
 *Die Bilder sind echte Ausgaben der Render-Engine (`--screenshots`).*
 
+## Das System
+
+| Teil | Was es tut | Doku |
+|---|---|---|
+| **Roboter** (ESP32-S3, Firmware in `src/`) | Augen; **Wischen nach rechts** öffnet die To-do-Liste, **nach links** zurück. BLE-Peripheral, speichert die zuletzt bestätigte Liste im Flash und zeigt sie auch offline. Tippen auf eine Aufgabe hakt sie ab. | dieses README, [HARDWARE_REFERENCE.md](HARDWARE_REFERENCE.md) |
+| **Robot Tasks** (Web-App in `webapp/`) | To-do-App fürs iPhone (React + TypeScript, IndexedDB, offline-fähig, PWA). Hauptwerkzeug zum Bearbeiten; synchronisiert automatisch per Web Bluetooth (in Bluefy). Kein Server, kein Konto. | [WEBAPP_SETUP.md](WEBAPP_SETUP.md), [IPHONE_SETUP.md](IPHONE_SETUP.md) |
+| **Protokoll** (`protocol/protocol.json`) | Eine Definition für Firmware, Web-App, Simulator, Tests und Doku: GATT-Service, Framing mit CRC, Acks, Retries, Deltas, transaktionale Übernahme, Konfliktregel. | [BLE_PROTOCOL.md](BLE_PROTOCOL.md) |
+| **Emulator** (`emulator/`) | Der komplette Roboter auf dem PC, inklusive virtuellem BLE-Gerät für die Web-App (`ws://127.0.0.1:8765`, klar als Simulator gekennzeichnet). | [WINDOWS_BUILD.md](WINDOWS_BUILD.md) |
+
+Stand, Tests und offene Punkte: [PROJECT_STATE.md](PROJECT_STATE.md), [TEST_REPORT.md](TEST_REPORT.md). Erster Tag mit dem Board: [HARDWARE_BRINGUP.md](HARDWARE_BRINGUP.md).
+
 ## Emulator zuerst
 
 Die komplette Anwendung (Verhalten, Gesten, Emotionen, Render-Engine) ist plattformunabhängiges C++17 in `src/`. Desktop-Emulator und ESP32-Firmware rufen beide dieselbe `App::tick()` auf. Nur die Plattform-Klassen unterscheiden sich:
@@ -45,6 +56,8 @@ Mit SDL2 (liegt bereits unter `..\libs\SDL2-2.32.10`): `.\build.ps1 -SdlDir ..\l
 | Halten + bewegen | Augen folgen dem Zeiger |
 | Wischen | Augen schauen kurz in die Richtung |
 | Schnelle Klicks (4×) | genervt → angry |
+| Schnell nach rechts / links ziehen | To-do-Liste öffnen / zurück zu den Augen |
+| Auf der Liste: ziehen / Klick | scrollen / Aufgabe abhaken |
 
 | Taste | Aktion | Taste | Aktion |
 |---|---|---|---|
@@ -53,7 +66,11 @@ Mit SDL2 (liegt bereits unter `..\libs\SDL2-2.32.10`): `.\build.ps1 -SdlDir ..\l
 | D | Emotions-Demo | F | FPS an/aus |
 | F1 | Debug-Overlay | R | Reset |
 | P / F12 | Screenshot nach `screenshots/` | N | nativer 1:1-Modus |
-| ESC | Beenden | | |
+| ESC | Beenden | T | Augen ↔ To-do-Liste |
+| ↑ / ↓ (auf der Liste) | scrollen | H | Hilfe |
+| B | eingebautes Test-iPhone in/außer Reichweite | A / X | Aufgabe hinzufügen / abhaken (Test-iPhone) |
+| M / L / E | Beispielliste / 60 Aufgaben / leere Liste | I | nächste Übertragung abbrechen |
+| K | Verbindung der Web-App trennen | | |
 
 Konsolenbefehle (im Emulator-Terminal oder über den seriellen Monitor des ESP32): `help`, `emo <name>`, `look <x> <y>`, `blink`, `sleep`, `wake`, `demo`, `fps`, `status`, `reset`, `overlay <off|fps|debug>`. Groß-/Kleinschreibung ist egal.
 
@@ -63,10 +80,12 @@ Konsolenbefehle (im Emulator-Terminal oder über den seriellen Monitor des ESP32
 .\build.ps1 -TestFilter unit
 ```
 
+Web-App und Interop-Tests gegen den C++-Roboter: `npm test` in `webapp/` (siehe [WEBAPP_SETUP.md](WEBAPP_SETUP.md)). Alle Ergebnisse: [TEST_REPORT.md](TEST_REPORT.md).
+
 | Kategorie | Inhalt |
 |---|---|
-| `unit` | Easing, Emotions-Presets, Übergänge, Blick-Mapping, sicherer Bildbereich, Touch-Transformation, Gesten, Zustände, Prioritäten, Konsole, Canvas |
-| `integration` | komplette Abläufe über die echte `App`: Boot, Blinzeln, Taps, Doppeltap, Long-Press, Finger folgen, Swipe, Idle→Schlaf→Wach, Rapid-Taps→Angry, Demo |
+| `unit` | Protokoll (Framing, CRC, JSON), Sync, Speicher (`DualSlotStore`), Easing, Emotions-Presets, Übergänge, Blick-Mapping, sicherer Bildbereich, Touch-Transformation, Gesten, Zustände, Prioritäten, Konsole, Canvas |
+| `integration` | komplette Abläufe über die echte `App`: Navigation Augen ↔ Liste, Scrollen, Abhaken, Boot, Blinzeln, Taps, Doppeltap, Long-Press, Finger folgen, Swipe, Idle→Schlaf→Wach, Rapid-Taps→Angry, Demo |
 | `rendering` | Pixelprüfungen (runder Zuschnitt, Farbe, Symmetrie, Maße, Formen) und Vergleich mit Referenzbildern in `test/rendering/golden` |
 | `regression` | 30 simulierte Minuten Zufallsbedienung: keine Verletzungen, **0 Heap-Allokationen** in der Hauptschleife, keine Verlangsamung |
 
@@ -74,7 +93,7 @@ Referenzbilder nach einer gewollten Optik-Änderung neu erzeugen: `build\release
 
 ## ESP32-Firmware
 
-Benötigt PlatformIO. Auf diesem Rechner liegt es in einer eigenen venv: `$env:USERPROFILE\.pio-venv\Scripts\pio.exe`. Die Konfiguration steht in [`platformio.ini`](platformio.ini). Alle vier Envs kompilieren ohne Warnungen.
+Benötigt PlatformIO. Auf diesem Rechner liegt es in einer eigenen venv: `$env:USERPROFILE\.pio-venv\Scripts\pio.exe`. Die Konfiguration steht in [`platformio.ini`](platformio.ini). Sechs Umgebungen: `hwtest_185(c)`, `robot_eyes_185(c)` (BLE mit Kopplung) und `robot_eyes_185(c)_open` (BLE ohne Kopplung, zur Fehlersuche). Befehle: [WINDOWS_BUILD.md](WINDOWS_BUILD.md); erster Test mit dem Board: [HARDWARE_BRINGUP.md](HARDWARE_BRINGUP.md). **Geflasht wird nur nach ausdrücklicher Freigabe.**
 
 1. **Zuerst den Hardware-Test flashen**: `pio run -e hwtest_185 -t upload` bzw. `hwtest_185c`. Danach mit `pio device monitor` prüfen: Farben, Orientierung, Touch-Koordinaten, PSRAM, Backlight.
 2. Danach die Augen-Firmware: `pio run -e robot_eyes_185 -t upload` bzw. `robot_eyes_185c`.
@@ -90,10 +109,17 @@ src/eyes/       EyesEngine, EyeRenderer (SDF-Software-Renderer), EmotionSystem, 
 src/behavior/   BehaviorController (Zustandsmaschine), PriorityArbiter, IdleBehavior
 src/input/      GestureRecognizer, TouchTransform
 src/system/     App (Hauptschleife), SerialConsole, PerformanceMonitor
-src/screens/    ScreenManager, BaseScreen, EyesScreen (Erweiterungspunkt für spätere Screens)
+src/screens/    ScreenManager, BaseScreen, EyesScreen, TodoScreen (runde To-do-Liste)
+src/protocol/   Framing, CRC32, JSON (BLE-Protokoll, Roboterseite)
+src/sync/       RobotLink (Sync-Logik des Roboters; Test-iPhone und virtuelles BLE in src/hardware/desktop/)
+src/todo/       Aufgabenmodell, DualSlotStore (absturzsicheres Speichern)
+src/ui/         Schriften und Zeichenhilfen für die Liste
 src/hardware/   desktop/ und esp32/ Plattform-Implementierungen
 src/hwtest/     Hardware-Bring-up-Firmware
 emulator/       Desktop-Emulator (Win32- und SDL2-Backend)
+protocol/       protocol.json: einzige Quelle aller Protokoll-Konstanten
+tools/          gen_protocol.mjs (erzeugt C++- und TS-Konstanten)
+webapp/         Robot Tasks: iPhone-Web-App (React, TypeScript, Vite) und ihre Tests
 test/           Unit-, Integrations-, Render- und Langzeittests
 ```
 

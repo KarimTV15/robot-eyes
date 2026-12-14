@@ -100,3 +100,15 @@ Relevante Demo-Dateien: LCD-Treiber (ST77916-Init-Tabelle `vendor_specific_init_
 ### Bereits verifiziert durch den Build
 
 - PSRAM/Flash: Der Build verwendet die Arduino-Lib-Variante `qio_opi`. Deren `sdkconfig.h` enthält `CONFIG_SPIRAM_MODE_OCT 1`, `CONFIG_SPIRAM_SPEED_80M 1`, `CONFIG_ESPTOOLPY_FLASHSIZE_16MB 1` und `CONFIG_FLASHMODE_QIO`. Das entspricht der Waveshare-sdkconfig. Ob das PSRAM auf dem Board tatsächlich erkannt wird, zeigt erst der Hardware-Test.
+
+## 9. Bluetooth LE und Speicher (Firmware 0.3.0)
+
+Quelle: Code und Build, nicht Hardware. Auf dem Board noch ungetestet.
+
+- **Funk:** Der ESP32-S3 hat Bluetooth LE 5 (kein Bluetooth Classic, das auch nicht gebraucht wird). Verwendet wird die BLE-Bibliothek des Arduino-Cores 4.0.0 (`BLE.begin`, `BLEServer`, `BLECharacteristic`, `BLESecurity`). Die API wurde anhand der Header und Beispiele des installierten Cores geprüft.
+- **Rolle:** GATT-Server, eine Verbindung zur Zeit, Advertising mit der 128-Bit-Service-UUID, Name „Robot Eyes“ in der Scan-Antwort. MTU-Wunsch 247; die tatsächliche MTU handelt das iPhone aus, das Protokoll funktioniert ab 23.
+- **Sicherheit:** IO-Capability *DisplayOnly*, LE Secure Connections, MITM, Bonding; der 6-stellige Passkey erscheint auf dem Display. `_open`-Umgebungen (`-DROBOT_BLE_OPEN=1`) ohne Kopplung zur Fehlersuche.
+- **Speicher:** Partitionstabelle `default_16MB.csv` (Arduino-Core): `app0`/`app1` je 6,25 MB (0x640000), `spiffs` 3,4 MB ab 0xC90000. Die Aufgaben liegen per LittleFS auf `spiffs` unter `/todo` (Zwei-Slot-Dateien, siehe `BLE_PROTOCOL.md` §12). Bedarf im ungünstigsten Fall (100 Aufgaben mit 120-Byte-Titeln, 64 ausstehende Änderungen): höchstens rund 22 KB je Slot (`todocodec::maxEncodedSize()`), mit beiden Slots also rund 45 KB von 3,4 MB.
+- **RAM:** Sync-Puffer (`RobotLinkMemory`) und Scratch-Puffer liegen im PSRAM, BLE-Ereignisse gehen über eine FreeRTOS-Queue in die Hauptschleife (keine BLE-Arbeit im Render-Pfad).
+- **Werte des Builds:** siehe `TEST_REPORT.md` (Flash/RAM je Umgebung).
+
