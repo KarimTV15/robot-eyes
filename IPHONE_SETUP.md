@@ -24,7 +24,7 @@ Nicht dokumentiert, also **erst mit dem echten Board zu prüfen**:
 ## Einrichtung
 
 1. **Bluefy – Web BLE Browser** aus dem App Store installieren.
-2. In Bluefy die veröffentlichte Adresse öffnen, z. B. `https://<benutzer>.github.io/<repo>/` (siehe `WEBAPP_SETUP.md`).
+2. In Bluefy die veröffentlichte Adresse öffnen, **https://karimtv15.github.io/robot-eyes/**.
 3. Bluetooth-Zugriff für Bluefy erlauben, wenn iOS fragt (Einstellungen → Datenschutz → Bluetooth → Bluefy).
 4. Tab **Robot** → **Connect robot**. Bluefy zeigt eine Liste; nur Geräte mit dem Robot-To-Do-Dienst erscheinen. „Robot Eyes“ wählen.
 5. Kopplung: Der Roboter zeigt einen **6-stelligen Code** auf dem Display. iOS fragt nach diesem Code → eingeben. Das passiert nur beim ersten Mal (der Roboter merkt sich das iPhone).

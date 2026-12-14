@@ -55,7 +55,7 @@ Der Workflow `.github/workflows/deploy-webapp.yml` baut und testet die App bei j
 
 1. Repository auf GitHub anlegen (darf privat sein, sofern dein GitHub-Plan Pages für private Repos erlaubt; sonst öffentlich – die Seite enthält keine Aufgaben, die liegen nur auf dem iPhone).
 2. Settings → Pages → Source: **GitHub Actions**.
-3. Pushen. Die Adresse lautet `https://<benutzer>.github.io/<repo>/`.
+3. Pushen. Die Adresse lautet `https://<benutzer>.github.io/<repo>/`; für dieses Projekt: https://karimtv15.github.io/robot-eyes/
 
 Vite baut mit `base: './'` (relative Pfade); die App läuft deshalb unter jedem Unterpfad ohne Anpassung.
 
