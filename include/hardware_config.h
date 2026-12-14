@@ -31,7 +31,9 @@ constexpr long kLcdSpiHz = 40000000L;
 // ---- Backlight -----------------------------------------------------------
 constexpr int kBacklightPin = 5;
 constexpr int kBacklightPwmHz = 5000;     // ESP-IDF demo: 5 kHz, 13 bit
-constexpr int kBacklightPwmBits = 13;
+// 10 bit, not 13: verified on a 1.85C board (2026-12-14), Arduino core 4.0's
+// LEDC timer cannot reach 5 kHz at 13 bit ("ledc setup failed").
+constexpr int kBacklightPwmBits = 10;
 
 // ---- Shared I2C bus (TCA9554, RTC, IMU) ----------------------------------
 constexpr int kI2cSda = 11;

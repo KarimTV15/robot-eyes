@@ -1,6 +1,6 @@
 # PROJECT_STATE — Robot Eyes + Robot Tasks
 
-Stand: 2026-12-14 · Firmware 0.3.0 · Protokoll v1 · Web-App 0.3.0
+Stand: 2026-12-14 · Firmware 0.3.1 · Protokoll v1 · Web-App 0.3.0
 
 ## Kurzfassung
 

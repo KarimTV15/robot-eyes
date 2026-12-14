@@ -13,7 +13,8 @@ constexpr uint32_t kMaxDuty = (1u << hw::kBacklightPwmBits) - 1u;
 
 void WaveshareBacklight::begin() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcAttach(hw::kBacklightPin, hw::kBacklightPwmHz, hw::kBacklightPwmBits);
+  if (!ledcAttach(hw::kBacklightPin, hw::kBacklightPwmHz, hw::kBacklightPwmBits))
+    Serial.printf("[backlight] PWM setup FAILED (%d Hz, %d bit)\n", hw::kBacklightPwmHz, hw::kBacklightPwmBits);
 #else
   ledcSetup(kChannel, hw::kBacklightPwmHz, hw::kBacklightPwmBits);
   ledcAttachPin(hw::kBacklightPin, kChannel);

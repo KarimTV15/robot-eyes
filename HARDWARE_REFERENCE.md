@@ -88,6 +88,16 @@ Relevante Demo-Dateien: LCD-Treiber (ST77916-Init-Tabelle `vendor_specific_init_
 
 ## 8. Unsicherheiten (offen bis zum ersten Hardware-Test)
 
+### Am echten Board gemessen (2026-12-14, serielle Ausgabe)
+
+- **Board:** ESP32-S3 (QFN56) rev 0.2, 8 MB eingebettetes PSRAM (AP 3,3 V), 16 MB Quad-Flash, Quarz 40 MHz, USB-ID 303A:1001. Variante **1.85C**: Der CST816 (Chip-ID `0xB5`) antwortet auf dem Haupt-Bus GPIO11/10 an `0x15`; mit der 1.85-Firmware (Touch-Bus GPIO1/3) fehlt er. Auf dem Haupt-Bus außerdem `0x20` TCA9554 und `0x51` RTC, kein `0x6B` (IMU gibt es nur am 1.85).
+- **Punkt 4 geklärt:** native USB-CDC funktioniert, die Ausgabe erscheint auf COM3.
+- **PSRAM:** erkannt, 8 MB, Bildspeicher (259 200 Byte) dort angelegt, Schreib-/Lesetest OK.
+- **Hintergrundbeleuchtung:** 5 kHz mit 13 bit lässt der LEDC-Timer unter Arduino-Core 4.0 nicht zu („ledc setup failed“). Jetzt 10 bit (`kBacklightPwmBits`).
+- **Bluetooth:** Core 4.0 prüft Rechte gegen Eigenschaften und lehnte ACK/STATUS ab. Behoben in Firmware 0.3.1; das Board meldet jetzt `advertising as "Robot Eyes"`.
+- **Bildrate:** gemessen nur etwa 20 FPS (Rendern ~42–47 ms, Übertragung ~11 ms pro Frame), Ziel war 30. Noch nicht optimiert.
+- Ob Bild, Farben, Ausrichtung und Touch-Koordinaten stimmen (Punkte 1–3, 6), lässt sich nur am Display selbst sehen und ist noch offen.
+
 1. **ST77916-Init-Tabelle:** Ob `st77916_150_init_operations` das Panel korrekt ansteuert, ist offen (Farben, Gamma, Spiegelung). Falls nicht: die 180er-Tabelle testen oder die Waveshare-Tabelle `vendor_specific_init_new[]` als eigene `init_operations` übernehmen.
 2. **Farbinversion (IPS):** Angenommen ist `ips = true`. Falls die Farben invertiert erscheinen: `-DROBOT_EYES_LCD_IPS=0`.
 3. **EXIO→Bit-Zuordnung:** Angenommen ist EXIO*n* = Bit *n*−1. Das folgt aus der Waveshare-Nummerierung, ist aber nicht explizit dokumentiert. Der Hardware-Test zeigt, ob der LCD-Reset wirkt.
@@ -101,7 +111,7 @@ Relevante Demo-Dateien: LCD-Treiber (ST77916-Init-Tabelle `vendor_specific_init_
 
 - PSRAM/Flash: Der Build verwendet die Arduino-Lib-Variante `qio_opi`. Deren `sdkconfig.h` enthält `CONFIG_SPIRAM_MODE_OCT 1`, `CONFIG_SPIRAM_SPEED_80M 1`, `CONFIG_ESPTOOLPY_FLASHSIZE_16MB 1` und `CONFIG_FLASHMODE_QIO`. Das entspricht der Waveshare-sdkconfig. Ob das PSRAM auf dem Board tatsächlich erkannt wird, zeigt erst der Hardware-Test.
 
-## 9. Bluetooth LE und Speicher (Firmware 0.3.0)
+## 9. Bluetooth LE und Speicher (Firmware 0.3.1)
 
 Quelle: Code und Build, nicht Hardware. Auf dem Board noch ungetestet.
 

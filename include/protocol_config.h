@@ -10,7 +10,7 @@
 
 namespace proto {
 
-constexpr const char* kFirmwareVersion = "0.3.0";
+constexpr const char* kFirmwareVersion = "0.3.1";
 
 // Robot-side behaviour.
 constexpr uint32_t kSaveDebounceMs = 500;  // persist robot-side toggles after this quiet time

@@ -122,9 +122,13 @@ bool Esp32BleTransport::begin() {
   gInfo = svc.createCharacteristic(BLEUUID(proto::kInfoUuid), BLEProperty::Read, BLEPermission::ReadOpen);
   gCommand = svc.createCharacteristic(BLEUUID(proto::kCommandUuid), BLEProperty::Write, securedWrite());
   gData = svc.createCharacteristic(BLEUUID(proto::kDataUuid), BLEProperty::Write, securedWrite());
-  gAck = svc.createCharacteristic(BLEUUID(proto::kAckUuid), BLEProperty::Notify, securedRead() | securedWrite());
+  // Core 4.0 validates permissions against properties: a notify-only value
+  // takes no read/write permission (the stack creates its CCCD). ACK frames
+  // are only ever replies to COMMAND/DATA writes, which require the secured
+  // link, so no task data reaches an unpaired central. STATUS reads are secured.
+  gAck = svc.createCharacteristic(BLEUUID(proto::kAckUuid), BLEProperty::Notify, BLEPermission::None);
   gStatus = svc.createCharacteristic(BLEUUID(proto::kStatusUuid), BLEProperty::Read | BLEProperty::Notify,
-                                     securedRead() | securedWrite());
+                                     securedRead());
   if (!gInfo || !gCommand || !gData || !gAck || !gStatus) return false;
 
   gCommand.onWrite([](BLECharacteristic& c, const BLEConnInfo& conn) { postWrite(LinkChannel::Command, c, conn); });
