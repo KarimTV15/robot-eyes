@@ -237,6 +237,7 @@ void RobotLink::handleHello(uint8_t tx, const JsonView& root, uint32_t nowMs) {
       .kv("revision", static_cast<int64_t>(cur_->hasSnapshot ? cur_->revision : 0))
       .kv("pending", static_cast<int64_t>(cur_->pendingCount))
       .kv("taskCount", static_cast<int64_t>(cur_->count))
+      .kv("frame", static_cast<int64_t>(frameSize()))  // largest frame the robot accepts on this link
       .endObject();
   if (w.ok()) queueReply(w.length());
 }

@@ -1,0 +1,39 @@
+{
+  "$comment": "Single source of truth for the Robot To-Do BLE protocol (BLE_PROTOCOL.md). Run `node tools/gen_protocol.mjs` after editing; it regenerates include/protocol_generated.h and webapp/src/protocol/generated.ts. Tests fail if the generated files are stale.",
+  "protocolVersion": 1,
+  "protocolName": "robot-todo",
+  "deviceName": "Robot Eyes",
+  "uuids": {
+    "service": "3edaad80-ace2-497b-ab8b-9959133dda93",
+    "info": "3188717f-9b60-47fc-aeea-55e3a8ad9ee1",
+    "command": "ad110415-eefe-47f6-a7ea-f9c7aaf20107",
+    "data": "109d3399-df3a-4cf9-90ae-fd64fe4c5a39",
+    "ack": "d4485a7a-95ad-4e1e-abeb-0104a36f9269",
+    "status": "62174baa-e4fb-44d0-be1d-a4e574bfe5a5"
+  },
+  "framing": {
+    "frameMagic": 177,
+    "firstHeaderSize": 12,
+    "nextHeaderSize": 4,
+    "minFrameSize": 20,
+    "maxFrameSize": 244,
+    "maxMessageSize": 32768,
+    "maxCommandSize": 2048,
+    "maxReplySize": 12288,
+    "reassemblyTimeoutMs": 4000
+  },
+  "limits": {
+    "maxTasks": 100,
+    "maxTitleBytes": 120,
+    "maxPendingChanges": 64,
+    "idLength": 36,
+    "statusSize": 8
+  },
+  "client": {
+    "replyTimeoutMs": 5000,
+    "attempts": 3,
+    "syncDebounceMs": 400,
+    "errorRetryMs": 3000
+  },
+  "nackCodes": ["SEQ", "CRC", "LENGTH", "TOO_LARGE", "TIMEOUT", "PARSE", "VERSION", "UNKNOWN_TYPE", "BASE_MISMATCH", "TOO_MANY_TASKS", "STORAGE", "BUSY"]
+}
