@@ -1,0 +1,102 @@
+# HARDWARE_REFERENCE — Waveshare ESP32-S3-Touch-LCD-1.85 / 1.85C
+
+> **Status:** Alle Werte stammen aus den offiziellen Waveshare-Quellen (Wiki + Demo-Code) und aus dem Quellcode von Arduino_GFX.
+> **Nichts davon wurde bisher auf echter Hardware getestet.** Offene Punkte stehen unten unter „Unsicherheiten“.
+> Die Pins sind in [`include/hardware_config.h`](include/hardware_config.h) hinterlegt.
+
+## 1. Board-Identifikation
+
+| | ESP32-S3-Touch-LCD-**1.85** | ESP32-S3-Touch-LCD-**1.85C** |
+|---|---|---|
+| SoC | ESP32-S3R8 (Dual-Core LX7, 240 MHz) | ESP32-S3R8 |
+| PSRAM | 8 MB Octal-PSRAM | 8 MB Octal-PSRAM |
+| Flash | 16 MB (QIO) | 16 MB (QIO) |
+| Display | 1,85", 360×360, rund, **ST77916**, QSPI | gleich |
+| Touch | **CST816**, I2C 0x15 | gleich |
+| Touch-I2C | **eigener Bus: SDA GPIO1 / SCL GPIO3** | **gemeinsamer Bus: SDA GPIO11 / SCL GPIO10** |
+| IO-Expander | TCA9554 @ 0x20 | TCA9554 @ 0x20 |
+| Extras | QMI8658-IMU, PCF85063-RTC (INT GPIO9) | PCF85063-RTC (INT auf EXIO4), keine IMU |
+
+Die beiden Revisionen unterscheiden sich bei den Touch-Pins. Die Revision wird per Build-Flag `ROBOT_EYES_BOARD_185` bzw. `ROBOT_EYES_BOARD_185C` gewählt, über die passenden Envs in `platformio.ini`. **Prüfe, welche Revision auf deinem Board steht** (Aufdruck oder Bestellung). Pins der beiden Revisionen nicht mischen.
+
+## 2. Quellen
+
+- Wiki 1.85: <https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.85>
+- Wiki 1.85C: <https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.85C>
+- Demo-Code 1.85 (ESP-IDF): <https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.85>
+- Demo-Code 1.85C (Arduino, `01_lvgl_example`): <https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.85C>
+- Arduino_GFX (Treiber `Arduino_ST77916`, `Arduino_ESP32QSPI`): <https://github.com/moononournation/Arduino_GFX>.
+  ST77916 ist seit v1.6.2 enthalten (laut Release Notes); v1.7.0 enthält einen ST77916-Init-Fix.
+
+Relevante Demo-Dateien: LCD-Treiber (ST77916-Init-Tabelle `vendor_specific_init_new[]`), Touch-Treiber (CST816), TCA9554-Treiber, Backlight-Initialisierung (LEDC) und `sdkconfig` für PSRAM/Flash.
+
+## 3. Display — ST77916 über QSPI
+
+| Signal | GPIO |
+|---|---|
+| CS | 21 |
+| SCK | 40 |
+| D0 | 46 |
+| D1 | 45 |
+| D2 | 42 |
+| D3 | 41 |
+| TE (Tearing Effect) | 18 (derzeit nicht genutzt) |
+| DC | — (QSPI, kein DC-Pin) |
+| RST | **TCA9554 EXIO2** (`EXAMPLE_LCD_PIN_NUM_RST (-1) // EXIO2`) |
+
+- SPI-Takt: in der Waveshare-Demo 80 MHz. Der Probe-Zugriff läuft mit 3 MHz (1.85) bzw. 5 MHz (1.85C). Die Firmware startet konservativ mit **40 MHz** (`hw::kLcdSpiHz`, Standardwert von Arduino_GFX).
+- Init-Sequenz der Waveshare-Tabelle: beginnt mit `F0 28`, `F2 28`, `73 F0`, `7C D1` und endet mit `11` (Sleep Out, 120 ms) und `29` (Display On).
+- Arduino_GFX bringt die Tabellen `st77916_150_init_operations`, `st77916_180_init_operations` (Standard) und `st77916_hd18004c18` mit. **Keine davon ist identisch mit der Waveshare-Tabelle.** Am nächsten kommt die 150er. Die Firmware nutzt diese standardmäßig; umschalten geht mit `-DROBOT_EYES_ST77916_INIT=180`.
+- Reset-Ablauf in der Firmware (wie in der Demo): EXIO2 low → 10 ms → high → 50 ms.
+- Rotation 0. Die Demo nutzt keine Spiegelung und keinen Achsentausch.
+
+## 4. Touch — CST816
+
+| Signal | 1.85 | 1.85C |
+|---|---|---|
+| SDA | GPIO1 | GPIO11 |
+| SCL | GPIO3 | GPIO10 |
+| INT | GPIO4 | GPIO4 |
+| RST | TCA9554 EXIO1 | TCA9554 EXIO1 |
+| Adresse | 0x15 | 0x15 |
+| Takt | 400 kHz | 400 kHz |
+
+- Daten: ab Register 0x01 lesen: Geste, Anzahl Finger (0x02), X high/low (0x03/0x04, untere 4 Bit high), Y high/low (0x05/0x06).
+- Die Demo verwendet `swap_xy = 0`, `mirror_x = 0`, `mirror_y = 0`. Falls die Ausrichtung nicht stimmt: `cfg::kTouchRotation`, `kTouchMirrorX` und `kTouchMirrorY` in `config.h` anpassen. Den Treiber nicht ändern.
+- Die Firmware fragt den Touch alle 8 ms ab (Polling); INT ist als Eingang konfiguriert, wird aber noch nicht ausgewertet.
+
+## 5. IO-Expander TCA9554
+
+- I2C 0x20 auf SDA GPIO11 / SCL GPIO10, 400 kHz.
+- Register: 0x00 Input, 0x01 Output, 0x02 Polarity, 0x03 Config (1 = Eingang).
+- Belegung: EXIO1 = Touch-Reset, EXIO2 = LCD-Reset (1.85C: EXIO4 = RTC-INT).
+- Die Firmware schaltet nur EXIO1 und EXIO2 auf Ausgang; alle anderen Pins bleiben unverändert.
+
+## 6. Backlight
+
+- GPIO5, LEDC-PWM.
+- ESP-IDF-Demo (1.85): 5 kHz, 13 Bit. Arduino-Demo (1.85C): `ledcAttach(5, 20000, 10)`, also 20 kHz, 10 Bit.
+- Die Firmware nutzt 5 kHz / 13 Bit (`hw::kBacklightPwm*`). Sie unterstützt Arduino-Core 3.x (`ledcAttach`) und 2.x (`ledcSetup`).
+- Die Demo verwendet Helligkeit 0–100 mit Standardwert 70 bzw. 50. Die App: 85 % wach, 8 % im Schlaf.
+
+## 7. PSRAM / Flash / Toolchain
+
+- `sdkconfig` der Demo: `CONFIG_SPIRAM_MODE_OCT=y`, `CONFIG_SPIRAM_SPEED_80M=y`, Flash QIO mit 16 MB, CPU 240 MHz.
+- In PlatformIO: `board_build.arduino.memory_type = qio_opi`, `flash_size = 16MB`, `-DBOARD_HAS_PSRAM`.
+- Waveshare empfiehlt Arduino-ESP32-Core ≥ 3.0.2 (ESP-IDF v5.3.x). Deshalb verwendet `platformio.ini` die Plattform **pioarduino** (Core 3.x).
+- Framebuffer: 360×360×2 = **259 200 Byte**. Er liegt in PSRAM (`heap_caps_malloc(…, MALLOC_CAP_SPIRAM)`). Zum Panel gehen nur die Dirty-Rects, über einen 24-zeiligen DMA-Puffer im internen RAM (17 280 Byte). Ein zweiter Framebuffer ist nicht nötig.
+
+## 8. Unsicherheiten (offen bis zum ersten Hardware-Test)
+
+1. **ST77916-Init-Tabelle:** Ob `st77916_150_init_operations` das Panel korrekt ansteuert, ist offen (Farben, Gamma, Spiegelung). Falls nicht: die 180er-Tabelle testen oder die Waveshare-Tabelle `vendor_specific_init_new[]` als eigene `init_operations` übernehmen.
+2. **Farbinversion (IPS):** Angenommen ist `ips = true`. Falls die Farben invertiert erscheinen: `-DROBOT_EYES_LCD_IPS=0`.
+3. **EXIO→Bit-Zuordnung:** Angenommen ist EXIO*n* = Bit *n*−1. Das folgt aus der Waveshare-Nummerierung, ist aber nicht explizit dokumentiert. Der Hardware-Test zeigt, ob der LCD-Reset wirkt.
+4. **USB-Serial:** Angenommen ist native USB-CDC (`ARDUINO_USB_CDC_ON_BOOT=1`). Falls nichts im Monitor erscheint, die Flags in `platformio.ini` anpassen.
+5. **CST816-Variante:** Chip-ID und das Register `0xFE` (Auto-Sleep aus) gelten für den CST816S. Andere Varianten ignorieren es vermutlich; das ist unkritisch.
+6. **Touch-Rohbereich:** Angenommen ist 0–359 auf beiden Achsen. Im Hardware-Test an den Rändern prüfen.
+7. **SPI-Takt:** 40 MHz sind sicher. 80 MHz (wie in der Demo) würden die Übertragung beschleunigen, das ist aber ungetestet.
+8. ~~Arduino_GFX-Version~~ **geklärt:** Mit GFX Library 1.7.0 kompiliert die Firmware ohne Fehler. `Arduino_ST77916`, `Arduino_ESP32QSPI` und beide Init-Tabellen sind vorhanden.
+
+### Bereits verifiziert durch den Build
+
+- PSRAM/Flash: Der Build verwendet die Arduino-Lib-Variante `qio_opi`. Deren `sdkconfig.h` enthält `CONFIG_SPIRAM_MODE_OCT 1`, `CONFIG_SPIRAM_SPEED_80M 1`, `CONFIG_ESPTOOLPY_FLASHSIZE_16MB 1` und `CONFIG_FLASHMODE_QIO`. Das entspricht der Waveshare-sdkconfig. Ob das PSRAM auf dem Board tatsächlich erkannt wird, zeigt erst der Hardware-Test.

@@ -1,0 +1,56 @@
+// Screen interface. Only EyesScreen exists today; the interface is the
+// extension point for future screens (to-do, music, notifications, ...).
+#pragma once
+
+#include <cstdint>
+
+#include "../common/Canvas.h"
+#include "../common/IOutput.h"
+#include "../common/Types.h"
+#include "../eyes/EyeShape.h"
+#include "../system/SerialConsole.h"
+
+namespace re {
+
+struct ScreenDebugInfo {
+  const char* emotion = "";
+  const char* state = "";
+  const char* animation = "";
+  Vec2 gaze;
+  Vec2 gazeTarget;
+  bool touchDown = false;
+  int touchX = 0;
+  int touchY = 0;
+  bool hasFrame = false;
+  FrameState frame;
+};
+
+class BaseScreen {
+ public:
+  virtual ~BaseScreen() = default;
+
+  virtual const char* name() const = 0;
+  virtual void onEnter(uint32_t now) { static_cast<void>(now); }
+  virtual void onExit(uint32_t now) { static_cast<void>(now); }
+
+  // Raw (already transformed) touch sample; called at the touch poll rate.
+  virtual void handleTouch(const TouchSample& sample, uint32_t now) = 0;
+  // Advance logic and animation; called once per frame.
+  virtual void update(uint32_t now) = 0;
+  // Render what changed. Returns the dirty region (empty = nothing to show).
+  virtual Rect render(Canvas& canvas, bool forceFull) = 0;
+
+  // Console commands not handled by the App. Return true if handled.
+  virtual bool handleCommand(const Command& cmd, uint32_t now, IOutput& out) {
+    static_cast<void>(cmd);
+    static_cast<void>(now);
+    static_cast<void>(out);
+    return false;
+  }
+
+  virtual float backlightLevel() const { return 1.0f; }
+  virtual bool wantsLowFrameRate() const { return false; }
+  virtual void describe(ScreenDebugInfo& info) const { static_cast<void>(info); }
+};
+
+}  // namespace re

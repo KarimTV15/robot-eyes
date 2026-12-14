@@ -1,0 +1,190 @@
+#include "SerialConsole.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace re {
+
+namespace {
+
+char lower(char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; }
+
+bool eq(const char* a, const char* b) {
+  while (*a && *b) {
+    if (lower(*a) != lower(*b)) return false;
+    ++a;
+    ++b;
+  }
+  return *a == '\0' && *b == '\0';
+}
+
+void setErr(char* err, int errLen, const char* msg) {
+  if (!err || errLen <= 0) return;
+  std::snprintf(err, static_cast<size_t>(errLen), "%s", msg);
+}
+
+bool parseFloat(const char* s, float& out) {
+  if (!s || !*s) return false;
+  char* end = nullptr;
+  float v = std::strtof(s, &end);
+  if (end == s || *end != '\0') return false;
+  if (std::isnan(v) || std::isinf(v)) return false;
+  out = v;
+  return true;
+}
+
+}  // namespace
+
+const char* commandHelpText() {
+  return "Commands (case-insensitive):\n"
+         "  help              this list\n"
+         "  emo <name>        neutral happy sad angry tired surprised love suspicious wink\n"
+         "  look <x> <y>      gaze, x/y in -1..1 (x: -1 left, y: -1 up)\n"
+         "  blink             blink once\n"
+         "  sleep             fall asleep\n"
+         "  wake              wake up\n"
+         "  demo              run through all emotions\n"
+         "  fps               frame rate statistics\n"
+         "  status            state, emotion, gaze, touch, memory, backlight\n"
+         "  reset             reset to neutral, clear debug overrides\n"
+         "  overlay <off|fps|debug>  on-screen overlays\n";
+}
+
+bool parseCommand(const char* line, Command& out, char* err, int errLen) {
+  out = Command{};
+  setErr(err, errLen, "");
+  if (!line) return false;
+
+  char buf[cfg::kConsoleLineMax + 1];
+  std::snprintf(buf, sizeof(buf), "%s", line);
+  const char* tok[5] = {};
+  int n = 0;
+  char* p = buf;
+  while (*p && n < 5) {
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') *p++ = '\0';
+    if (!*p) break;
+    tok[n++] = p;
+    while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') ++p;
+  }
+  while (*p) {  // detect extra tokens beyond the 5th
+    if (*p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+      ++n;
+      break;
+    }
+    ++p;
+  }
+  if (n == 0) return false;
+
+  const char* cmd = tok[0];
+  auto expectArgs = [&](int count, const char* usage) {
+    if (n - 1 != count) {
+      char msg[96];
+      std::snprintf(msg, sizeof(msg), "usage: %s", usage);
+      setErr(err, errLen, msg);
+      return false;
+    }
+    return true;
+  };
+
+  if (eq(cmd, "help") || eq(cmd, "?")) {
+    if (!expectArgs(0, "help")) return false;
+    out.type = CommandType::Help;
+    return true;
+  }
+  if (eq(cmd, "emo") || eq(cmd, "emotion")) {
+    if (!expectArgs(1, "emo <name>   (try 'help')")) return false;
+    Emotion e;
+    if (!emotionFromName(tok[1], e)) {
+      setErr(err, errLen,
+             "unknown emotion. valid: neutral happy sad angry tired surprised love suspicious wink");
+      return false;
+    }
+    out.type = CommandType::Emotion;
+    out.emotion = e;
+    return true;
+  }
+  if (eq(cmd, "look")) {
+    if (!expectArgs(2, "look <x> <y>   with x,y in -1..1")) return false;
+    float x, y;
+    if (!parseFloat(tok[1], x) || !parseFloat(tok[2], y)) {
+      setErr(err, errLen, "look: x and y must be numbers, e.g. 'look -1 0'");
+      return false;
+    }
+    if (x < -1.0f || x > 1.0f || y < -1.0f || y > 1.0f) {
+      setErr(err, errLen, "look: x and y must be within -1..1");
+      return false;
+    }
+    out.type = CommandType::Look;
+    out.x = x;
+    out.y = y;
+    return true;
+  }
+  struct Simple {
+    const char* name;
+    CommandType type;
+  };
+  static const Simple kSimple[] = {{"blink", CommandType::Blink}, {"sleep", CommandType::Sleep},
+                                   {"wake", CommandType::Wake},   {"demo", CommandType::Demo},
+                                   {"fps", CommandType::Fps},     {"status", CommandType::Status},
+                                   {"reset", CommandType::Reset}};
+  for (const Simple& s : kSimple) {
+    if (eq(cmd, s.name)) {
+      if (n != 1) {
+        char msg[64];
+        std::snprintf(msg, sizeof(msg), "usage: %s   (no arguments)", s.name);
+        setErr(err, errLen, msg);
+        return false;
+      }
+      out.type = s.type;
+      return true;
+    }
+  }
+  if (eq(cmd, "overlay")) {
+    if (!expectArgs(1, "overlay <off|fps|debug>")) return false;
+    if (eq(tok[1], "off")) out.overlay = OverlayMode::Off;
+    else if (eq(tok[1], "fps")) out.overlay = OverlayMode::Fps;
+    else if (eq(tok[1], "debug")) out.overlay = OverlayMode::Debug;
+    else if (eq(tok[1], "togglefps")) out.overlay = OverlayMode::ToggleFps;
+    else if (eq(tok[1], "toggledebug")) out.overlay = OverlayMode::ToggleDebug;
+    else {
+      setErr(err, errLen, "usage: overlay <off|fps|debug>");
+      return false;
+    }
+    out.type = CommandType::Overlay;
+    return true;
+  }
+  char msg[96];
+  std::snprintf(msg, sizeof(msg), "unknown command '%.24s' - type 'help'", cmd);
+  setErr(err, errLen, msg);
+  return false;
+}
+
+bool SerialConsole::feed(char c) {
+  if (c == '\r' || c == '\n') {
+    if (len_ == 0 && !overflow_) return false;  // ignore empty lines / CRLF pairs
+    buf_[len_] = '\0';
+    if (overflow_) {
+      std::snprintf(line_, sizeof(line_), "%s", "__overflow__");
+    } else {
+      std::memcpy(line_, buf_, static_cast<size_t>(len_) + 1);
+    }
+    len_ = 0;
+    overflow_ = false;
+    return true;
+  }
+  if (c == '\b' || c == 127) {
+    if (len_ > 0) --len_;
+    return false;
+  }
+  if (static_cast<unsigned char>(c) < 32) return false;
+  if (len_ >= cfg::kConsoleLineMax) {
+    overflow_ = true;
+    return false;
+  }
+  buf_[len_++] = c;
+  return false;
+}
+
+}  // namespace re
