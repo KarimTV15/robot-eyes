@@ -15,6 +15,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/web-bluetooth": "^0.0.22",
     "@vitejs/plugin-react": "^6.3.1",
+    "esp-web-tools": "^10.5.2",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "typescript": "^7.0.2",

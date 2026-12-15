@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+    <title>Robot Eyes – Firmware-Update</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+    <style>
+      :root {
+        --bg: #000;
+        --card: #0f1622;
+        --line: #1b2638;
+        --text: #e8f0ff;
+        --text-2: #9aa8bf;
+        --accent: rgb(30 150 255);
+        --ok: rgb(70 215 160);
+        --warn: rgb(255 176 92);
+        /* ESP Web Tools dialog colours */
+        --mdc-theme-primary: rgb(30 150 255);
+        --mdc-theme-on-primary: #fff;
+        --improv-primary-color: rgb(30 150 255);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        line-height: 1.5;
+        display: flex;
+        justify-content: center;
+        padding: 40px 20px;
+      }
+      main { width: 100%; max-width: 560px; }
+      .eyes { display: flex; gap: 14px; justify-content: center; margin-bottom: 18px; }
+      .eyes span {
+        width: 34px; height: 46px; border-radius: 12px; background: var(--accent);
+        box-shadow: 0 0 18px rgb(30 150 255 / 0.55);
+      }
+      h1 { font-size: 28px; text-align: center; margin: 0 0 4px; }
+      .sub { text-align: center; color: var(--text-2); margin: 0 0 28px; }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 20px 22px;
+        margin-bottom: 16px;
+      }
+      .card h2 { font-size: 17px; margin: 0 0 10px; }
+      ol { margin: 0; padding-left: 22px; }
+      li { margin: 6px 0; }
+      .install { text-align: center; padding: 26px 22px; }
+      .install button {
+        font: inherit;
+        font-size: 18px;
+        font-weight: 600;
+        color: #fff;
+        background: var(--accent);
+        border: 0;
+        border-radius: 999px;
+        padding: 14px 34px;
+        cursor: pointer;
+        box-shadow: 0 6px 24px rgb(30 150 255 / 0.35);
+      }
+      .install button:hover { filter: brightness(1.1); }
+      .meta { color: var(--text-2); font-size: 14px; margin-top: 12px; }
+      .note { color: var(--warn); }
+      .ok { color: var(--ok); }
+      .muted { color: var(--text-2); font-size: 14px; }
+      code { background: #0b0f17; padding: 1px 6px; border-radius: 6px; }
+      a { color: var(--accent); }
+    </style>
+    <script type="module" src="./ewt/install-button.js"></script>
+  </head>
+  <body>
+    <main>
+      <div class="eyes" aria-hidden="true"><span></span><span></span></div>
+      <h1>Firmware-Update</h1>
+      <p class="sub">Robot Eyes · Waveshare ESP32-S3 <strong>1.85C</strong></p>
+
+      <div class="card install">
+        <esp-web-install-button manifest="./manifest.json">
+          <button slot="activate">Firmware installieren</button>
+          <div slot="unsupported" class="note">
+            Dieser Browser kann nicht auf USB-Geräte zugreifen.<br />
+            Bitte am Laptop oder PC <strong>Chrome</strong> oder <strong>Edge</strong> verwenden
+            (nicht iPhone, nicht Safari, nicht Firefox).
+          </div>
+          <div slot="not-allowed" class="note">Das Update funktioniert nur über eine sichere Verbindung (https).</div>
+        </esp-web-install-button>
+        <div class="meta" id="version">Version wird geladen …</div>
+      </div>
+
+      <div class="card">
+        <h2>So geht’s</h2>
+        <ol>
+          <li>Diese Seite am Laptop in <strong>Chrome</strong> oder <strong>Edge</strong> öffnen.</li>
+          <li>Den Roboter mit einem <strong>USB-C-Datenkabel</strong> anschließen (reine Ladekabel funktionieren nicht).</li>
+          <li><strong>Firmware installieren</strong> klicken und im Fenster das Gerät wählen
+            (meist „USB JTAG/serial debug unit“ oder „Serielles USB-Gerät (COMx)“) → <strong>Verbinden</strong>.</li>
+          <li><strong>Installieren</strong> bestätigen und warten, bis „Installation complete“ erscheint (etwa 1 Minute).
+            Kabel währenddessen nicht abziehen.</li>
+          <li>Fertig: Der Roboter startet neu und zeigt wieder seine Augen.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h2>Was erhalten bleibt</h2>
+        <p class="ok" style="margin:0 0 6px">✓ Aufgabenliste, ✓ Kopplung mit dem iPhone, ✓ Einstellung der Trinkerinnerung</p>
+        <p class="muted" style="margin:0">Es wird nur das Programm ersetzt (Bootloader, Partitionstabelle, App). Der Speicher
+          mit Aufgaben und Kopplungen wird nicht gelöscht.</p>
+      </div>
+
+      <div class="card">
+        <h2>Wenn das Gerät nicht in der Liste erscheint</h2>
+        <ol>
+          <li>Anderes Kabel oder anderen USB-Anschluss probieren.</li>
+          <li>Download-Modus: <strong>BOOT</strong>-Taste gedrückt halten, kurz <strong>RESET</strong> drücken (oder das Kabel einstecken),
+            BOOT loslassen. Dann noch einmal „Firmware installieren“.</li>
+          <li>Nach dem Update im Download-Modus einmal <strong>RESET</strong> drücken.</li>
+        </ol>
+        <p class="muted" style="margin:10px 0 0">Nur für die Variante <strong>1.85C</strong>. Die Firmware wird direkt aus dieser Seite
+          über USB übertragen; nichts davon geht an einen Server.</p>
+      </div>
+      <p class="muted" style="text-align:center"><a href="../">← zurück zur Aufgaben-App</a></p>
+    </main>
+    <script>
+      fetch('./manifest.json', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((m) => {
+          document.getElementById('version').textContent = 'Firmware ' + m.version + (m.built ? ' · gebaut am ' + m.built : '');
+        })
+        .catch(() => {
+          document.getElementById('version').textContent = '';
+        });
+    </script>
+  </body>
+</html>

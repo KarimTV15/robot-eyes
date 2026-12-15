@@ -18,6 +18,8 @@ Zwei ausdrucksstarke blaue Roboteraugen auf einem runden 360×360-Display. Sie b
 
 Stand, Tests und offene Punkte: [PROJECT_STATE.md](PROJECT_STATE.md), [TEST_REPORT.md](TEST_REPORT.md). Erster Tag mit dem Board: [HARDWARE_BRINGUP.md](HARDWARE_BRINGUP.md).
 
+**Firmware-Update ohne Werkzeuge:** Board per USB-C an einen Laptop, in Chrome oder Edge https://karimtv15.github.io/robot-eyes/flash/ öffnen, „Firmware installieren“ ([FIRMWARE_UPDATE.md](FIRMWARE_UPDATE.md)). Aufgaben und Kopplung bleiben erhalten.
+
 ## Emulator zuerst
 
 Die komplette Anwendung (Verhalten, Gesten, Emotionen, Render-Engine) ist plattformunabhängiges C++17 in `src/`. Desktop-Emulator und ESP32-Firmware rufen beide dieselbe `App::tick()` auf. Nur die Plattform-Klassen unterscheiden sich:

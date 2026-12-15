@@ -1,0 +1,31 @@
+{
+  "name": "Robot Eyes",
+  "version": "0.5.1",
+  "built": "15.12.2026",
+  "board": "Waveshare ESP32-S3 1.85C",
+  "new_install_prompt_erase": false,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "firmware/bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "firmware/partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "firmware/boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "firmware/firmware.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -15,7 +15,7 @@ function serviceWorker(): Plugin {
     name: 'robot-tasks-sw',
     apply: 'build',
     generateBundle(_opts, bundle) {
-      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.startsWith('flash/'));
       const publicFiles = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
       const precache = ['./', ...[...new Set([...files, ...publicFiles])].map((f) => `./${f}`)];
       const version = createHash('sha256').update(precache.join('\n')).update(pkg.version).digest('hex').slice(0, 12);
@@ -36,7 +36,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Firmware update page and its files: always straight from the network.
+  if (url.pathname.includes('/flash/')) return;
   if (req.mode === 'navigate') {
     // Network first (fresh version when online), cached shell when offline.
     event.respondWith(
@@ -58,10 +61,29 @@ self.addEventListener('fetch', (event) => {
   };
 }
 
+/**
+ * The firmware update page (public/flash/index.html) uses ESP Web Tools
+ * (Apache-2.0). Its prebuilt browser bundle is copied from node_modules into
+ * flash/ewt/ at build time: no CDN, and not part of the app's offline cache.
+ */
+function espWebTools(): Plugin {
+  return {
+    name: 'robot-eyes-esp-web-tools',
+    apply: 'build',
+    generateBundle() {
+      const dir = new URL('./node_modules/esp-web-tools/dist/web/', import.meta.url);
+      for (const f of readdirSync(dir)) {
+        if (!f.endsWith('.js')) continue;
+        this.emitFile({ type: 'asset', fileName: `flash/ewt/${f}`, source: readFileSync(new URL(f, dir)) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   // Relative base: the same build works on GitHub Pages (/<repo>/), Cloudflare Pages (/) and any sub-path.
   base: './',
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), serviceWorker(), espWebTools()],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: { target: 'es2020', sourcemap: false },
   server: { host: '127.0.0.1', port: 5173 },

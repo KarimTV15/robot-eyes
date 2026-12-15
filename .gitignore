@@ -26,4 +26,4 @@ credentials.json
 robot_data/
 
 # fertige Flash-Images (aus .pio/build kopiert)
-flash/
+/flash/
