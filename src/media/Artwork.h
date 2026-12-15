@@ -1,6 +1,7 @@
 // Album covers on the robot (MEDIA_INTEGRATION.md, BLE_PROTOCOL.md 14).
 // AMS gives no artwork, so the phone app looks the cover up, scales it to
-// kArtSize x kArtSize RGB565 and sends it over the custom service. This
+// kArtSize x kArtSize RGB565 and sends it over the custom service, or the
+// robot fetches it from Spotify over Wi-Fi (SpotifyCover.h). This
 // keeps the last few covers (by track key) and says what the music screen
 // shows. Pure logic, no platform code; memory comes from the caller (PSRAM
 // on the ESP32). No heap allocation.
@@ -60,6 +61,13 @@ class ArtworkStore {
   void setPeerCanSend(bool can, uint32_t nowMs);
   bool peerCanSend() const { return peer_; }
 
+  // The robot fetches covers itself (Spotify over Wi-Fi, SpotifyCover.h):
+  // while it works on the current track the music screen shows "loading".
+  void setLocalFetch(bool active, uint32_t nowMs);
+  bool localFetch() const { return local_; }
+  // A cover the robot fetched itself (kArtPixels native RGB565 values).
+  ArtAccept storePixels(uint32_t key, const uint16_t* px, uint32_t nowMs);
+
   // A binary RART message from the phone. Validated completely before
   // anything is stored; an older track's cover is kept in the cache.
   ArtAccept accept(const uint8_t* msg, size_t len, uint32_t nowMs);
@@ -81,6 +89,7 @@ class ArtworkStore {
   uint32_t currentSince_ = 0;
   bool peer_ = false;
   uint32_t peerSince_ = 0;
+  bool local_ = false;
   uint32_t version_ = 1;
   uint32_t received_ = 0;
   uint32_t rejected_ = 0;

@@ -19,6 +19,8 @@ Für das Update braucht es kein PlatformIO und kein Flash-Tool. Es reicht ein La
 
 **Nicht möglich:** iPhone, Safari und Firefox. Sie haben kein Web Serial.
 
+**Danach:** Solange der Roboter noch angeschlossen ist, kannst du auf https://karimtv15.github.io/robot-eyes/setup/ WLAN und Spotify für die Albumcover einrichten ([SPOTIFY_COVER.md](SPOTIFY_COVER.md)).
+
 ## Was geschrieben wird
 
 Es sind dieselben vier Teile an denselben Adressen wie bei `pio run -t upload`. Die Teile sind ab Werk bitgleich mit dem kompletten Image (`firmware.factory.bin`), das ist geprüft.
@@ -55,7 +57,7 @@ Achtung: Die kompletten Images in `flash/` (Flash Download Tool, Adresse 0x0) f�
 - Sie nutzt [ESP Web Tools](https://github.com/esphome/esp-web-tools) (Apache-2.0, devDependency `esp-web-tools`).
   - Das fertige Browser-Bundle kopiert `vite.config.ts` beim Build nach `flash/ewt/`.
   - Es gibt keinen CDN-Abruf.
-- Der Service Worker der App lässt alles unter `/flash/` durch. Er speichert die Update-Seite und die Firmware also nicht offline, man bekommt immer die aktuelle Version.
+- Der Service Worker der App lässt alles unter `/flash/` und `/setup/` durch. Er speichert die Update-Seite und die Firmware also nicht offline, man bekommt immer die aktuelle Version.
 - Geprüft im Browser (localhost, `vite preview`):
   - Die Seite lädt, das Werkzeug ist aktiv und Web Serial ist verfügbar.
   - Alle vier Teile werden ausgeliefert (HTTP 200, richtige Größen).

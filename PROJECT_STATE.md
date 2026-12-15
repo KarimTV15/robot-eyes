@@ -1,6 +1,16 @@
 # PROJECT_STATE — Robot Eyes + Robot Tasks
 
-Stand: 2026-12-15 · Firmware **0.5.1** (gebaut, **nicht geflasht**) · Web-App 0.4.0 · Protokoll v1 (abwärtskompatibel erweitert) · Board: **Waveshare ESP32-S3 1.85C** an COM3, darauf läuft 0.5.0
+Stand: 2026-12-15 · Firmware **0.6.0** (gebaut, **nicht geflasht**) · Web-App 0.4.0 + Seiten `/flash/` und `/setup/` · Protokoll v1 (unverändert) · Board: **Waveshare ESP32-S3 1.85C**, darauf läuft 0.5.0 (0.5.1 über die Update-Seite möglich)
+
+## Neu in 0.6.0
+
+| Bereich | Status |
+|---|---|
+| **Albumcover von Spotify über WLAN** (Heim-WLAN oder iPhone-Hotspot, bis zu 3 Netze): Roboter holt das Cover selbst, nur wenn ein Lied ohne Cover angezeigt wird, nur wenn Spotify dasselbe Lied spielt ([SPOTIFY_COVER.md](SPOTIFY_COVER.md)) | ✅ Logik, Abgleich, Skalierung, Befehle: 16 Unit-Tests; Firmware baut. ❌ **am Gerät ungetestet** (WLAN, HTTPS, JPEG, Speicher, FPS) |
+| **Einrichtungsseite** `/setup/`: Spotify-Anmeldung (PKCE), WLAN-Netze, Übertragung per Web Serial | ✅ lokal im Browser geprüft (Fehlerfälle, Weiterleitung zu Spotify); echte Anmeldung und Übertragung ungetestet |
+| **Bluefy-Fix**: Roboter kündigt sich auch im verbundenen Zustand an | ✅ baut; ❌ mit iPhone ungetestet |
+| **Firmware-Update im Browser** `/flash/` ([FIRMWARE_UPDATE.md](FIRMWARE_UPDATE.md)) | ✅ online; echtes Flashen darüber ungetestet |
+| Konsole `wifi …`, `spotify …`; Zeilenlänge 320 Zeichen | ✅ |
 
 ## Neu in 0.5.1
 

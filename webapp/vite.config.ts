@@ -38,8 +38,9 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  // Firmware update page and its files: always straight from the network.
-  if (url.pathname.includes('/flash/')) return;
+  // Firmware update and setup pages: always straight from the network
+  // (the setup page receives the Spotify login redirect).
+  if (url.pathname.includes('/flash/') || url.pathname.includes('/setup/')) return;
   if (req.mode === 'navigate') {
     // Network first (fresh version when online), cached shell when offline.
     event.respondWith(

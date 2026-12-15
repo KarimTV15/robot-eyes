@@ -58,7 +58,7 @@ TEST_CASE("unit", serial_console_line_assembly) {
   for (const char* p = edit; *p; ++p)
     if (sc.feed(*p)) CHECK(std::strcmp(sc.line(), "blink") == 0);
   // Overflow is reported, not truncated into a valid command.
-  for (int i = 0; i < 300; ++i) sc.feed('a');
+  for (int i = 0; i < cfg::kConsoleLineMax + 50; ++i) sc.feed('a');
   CHECK(sc.feed('\n'));
   CHECK(std::strcmp(sc.line(), "__overflow__") == 0);
 }

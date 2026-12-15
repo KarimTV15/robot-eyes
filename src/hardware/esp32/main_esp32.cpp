@@ -12,6 +12,7 @@
 #include "AsyncFileStore.h"
 #include "Esp32BleTransport.h"
 #include "Esp32Bench.h"
+#include "Esp32CoverService.h"
 #include "Esp32Board.h"
 #include "Esp32Platform.h"
 #include "Esp32Settings.h"
@@ -47,6 +48,7 @@ re::RobotLink* robotLink = nullptr;
 re::Esp32BleTransport* ble = nullptr;
 re::AmsClient ams;  // the iPhone's music (Apple Media Service)
 bool amsStarted = false;
+re::Esp32CoverService* covers = nullptr;  // Spotify covers over Wi-Fi (SPOTIFY_COVER.md)
 
 template <typename T>
 T* psramNew() {
@@ -131,8 +133,14 @@ void setup() {
   p.system = sysInfo;
   p.forgetBonds = [] { return ble != nullptr && ble->forgetBonds(); };
   static re::Esp32Settings settings;
-  if (settings.begin()) p.settings = &settings;
-  else Serial.println("[settings] NVS unavailable - drink interval resets on restart");
+  if (settings.begin()) {
+    p.settings = &settings;
+    covers = new re::Esp32CoverService(settings);
+    if (covers->begin()) p.net = covers;
+    else Serial.println("[net] cover service unavailable");
+  } else {
+    Serial.println("[settings] NVS unavailable - drink interval resets on restart");
+  }
   if (renderWorker.begin()) p.worker = &renderWorker;
   else Serial.println("[render] second core unavailable - rendering on one core");
 
@@ -189,6 +197,16 @@ void loop() {
   while (Serial.available() > 0) feedSerial(static_cast<char>(Serial.read()));
   if (ble) ble->poll(millis());  // BLE events -> RobotLink (non-blocking)
   if (amsStarted) ams.update(millis());
+  if (covers && amsStarted && robotLink && robotLink->artwork()) {
+    static re::MediaState media;  // ~400 bytes: off the loop stack
+    static uint32_t lastCoverMs = 0;
+    const uint32_t now = millis();
+    if (now - lastCoverMs >= 100) {
+      lastCoverMs = now;
+      ams.snapshot(media);
+      covers->update(now, robotLink->artwork(), media);
+    }
+  }
   if (!app->tick()) {
     // Nothing to render right now: yield the CPU (also lowers power in sleep).
     delay(1);

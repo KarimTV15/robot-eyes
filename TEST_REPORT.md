@@ -1,5 +1,21 @@
 # TEST_REPORT
 
+## Firmware 0.6.0 (Spotify-Cover über WLAN, Bluefy-Fix, Einrichtungsseite)
+
+Stand: 2026-12-15 · **nicht geflasht** · **am Gerät ungetestet**: WLAN, HTTPS, JPEG, Speicher/FPS mit WLAN, Bluefy nach dem Fix
+
+| Prüfung | Ergebnis |
+|---|---|
+| C++ unit | **113 Tests, 0 Fehler** (neu: 16 in `test_spotify_cover.cpp` – Spotify-JSON lesen inkl. Podcast/Unicode/Werbung, Token/Fehler, Lied-Abgleich, Zuschneiden + Verkleinern, Ablaufplan: Normalfall, falsches Lied → aufgeben, 401/429/Backoff, Login abgelehnt, WLAN-Backoff, Bildfehler; Befehle `wifi`/`spotify` inkl. Hex mit Leerzeichen/Umlauten; Cover-Speicher; Emulator-Antwort) |
+| C++ integration | **69 Tests, 0 Fehler** |
+| C++ rendering | **13 Tests, 0 Fehler** |
+| C++ regression (30 min Soak) | **0 Fehler**, 81 793 Frames, 0 Heap-Allokationen in der Schleife |
+| Web-App | `tsc` ok, **57 Tests, 0 Fehler**, Build ok |
+| Setup-Seite (lokal, Chrome) | Fehlerfälle (keine Client ID, nichts zu übertragen, Passwort zu kurz, Abbruch bei Spotify, falscher `state`) und Weiterleitung zu accounts.spotify.com geprüft; echte Anmeldung und Übertragung per USB **nicht** getestet |
+| PlatformIO `robot_eyes_185c`, `robot_eyes_185` | **SUCCESS**; RAM 73 136 B (22,3 %, vorher 48 396), Flash 1 926 902 / 1 926 914 B (29,4 %, vorher 1,03 MB) – WLAN + TLS |
+
+Update-Seite `/flash/` liefert 0.6.0 (1.85C).
+
 ## Firmware 0.5.1 (Trinkerinnerung)
 
 Stand: 2026-12-15 · **nicht geflasht** (auf dem Board läuft 0.5.0)

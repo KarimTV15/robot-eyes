@@ -141,6 +141,16 @@ not repeated.
 
 Serial command `media` prints the current state, and `media play|pause|toggle|next|prev` sends a command.
 
+### 3.2 Album covers from Spotify over Wi-Fi (firmware 0.6.0)
+
+With Wi-Fi (home network or the iPhone hotspot) the robot fetches the cover itself from the Spotify Web API
+(`currently-playing`, only when the shown track has no cover, only if Spotify plays the same track AMS reports).
+No Bluefy needed. Spotify only; other apps still get covers through Bluefy. Setup page, scheduler, limits and what is
+untested: [SPOTIFY_COVER.md](SPOTIFY_COVER.md).
+
+Also in 0.6.0: the robot keeps advertising (slowly) while the iPhone is connected, so Bluefy can find it again
+(before, a phone connected from Settings made the robot invisible to Bluefy).
+
 ## 4. Unverified points – check with the real iPhone
 
 1. Whether iOS lets the robot discover AMS. Since 0.5.0 the robot advertises the AMS service solicitation (raw

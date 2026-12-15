@@ -18,6 +18,8 @@ Zwei ausdrucksstarke blaue Roboteraugen auf einem runden 360×360-Display. Sie b
 
 Stand, Tests und offene Punkte: [PROJECT_STATE.md](PROJECT_STATE.md), [TEST_REPORT.md](TEST_REPORT.md). Erster Tag mit dem Board: [HARDWARE_BRINGUP.md](HARDWARE_BRINGUP.md).
 
+**Albumcover von Spotify:** Mit WLAN oder iPhone-Hotspot holt der Roboter das Cover selbst bei Spotify. Einmal einrichten auf https://karimtv15.github.io/robot-eyes/setup/ ([SPOTIFY_COVER.md](SPOTIFY_COVER.md)).
+
 **Firmware-Update ohne Werkzeuge:** Board per USB-C an einen Laptop, in Chrome oder Edge https://karimtv15.github.io/robot-eyes/flash/ öffnen, „Firmware installieren“ ([FIRMWARE_UPDATE.md](FIRMWARE_UPDATE.md)). Aufgaben und Kopplung bleiben erhalten.
 
 ## Emulator zuerst
@@ -119,7 +121,7 @@ src/input/      GestureRecognizer, TouchTransform
 src/system/     App (Hauptschleife), SerialConsole, PerformanceMonitor
 src/screens/    ScreenManager, BaseScreen, EyesScreen, MenuScreen, DashboardScreen, MusicScreen,
                 InfoScreens (Bluetooth, Gerät), TodoScreen (runde To-do-Liste)
-src/media/      Medienmodell, AMS-Parser, Albumcover-Speicher (Artwork), simulierte Musikquelle
+src/media/      Medienmodell, AMS-Parser, Albumcover-Speicher (Artwork), Spotify-Cover-Logik, simulierte Musikquelle
 src/protocol/   Framing, CRC32, JSON (BLE-Protokoll, Roboterseite)
 src/sync/       RobotLink (Sync-Logik), ConnectionPresence (Verbindungsanzeige), Advertising
                 (Test-iPhone und virtuelles BLE in src/hardware/desktop/)

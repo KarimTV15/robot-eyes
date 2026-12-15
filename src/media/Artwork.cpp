@@ -102,6 +102,30 @@ void ArtworkStore::setPeerCanSend(bool can, uint32_t nowMs) {
   ++version_;
 }
 
+void ArtworkStore::setLocalFetch(bool active, uint32_t) {
+  if (active == local_) return;
+  local_ = active;
+  ++version_;
+}
+
+ArtAccept ArtworkStore::storePixels(uint32_t key, const uint16_t* px, uint32_t nowMs) {
+  if (key == 0 || !px) {
+    ++rejected_;
+    return ArtAccept::Invalid;
+  }
+  int slot = find(key);
+  if (slot < 0) slot = victim();
+  ArtworkSlot& s = m_.slots[slot];
+  std::memcpy(s.px, px, sizeof(s.px));
+  s.key = key;
+  s.none = false;
+  s.reason = 0;
+  s.usedAt = nowMs;
+  ++version_;
+  ++received_;
+  return key == current_ ? ArtAccept::Stored : ArtAccept::StoredNotCurrent;
+}
+
 ArtAccept ArtworkStore::accept(const uint8_t* msg, size_t len, uint32_t nowMs) {
   // Header: magic(4) version(1) format(1) width/reason(1) height(1) key(8)
   if (!isArtworkMessage(msg, len) || len < proto::kArtHeaderSize || msg[4] != proto::kArtVersion) {
@@ -152,6 +176,8 @@ ArtView ArtworkStore::view(uint32_t nowMs) const {
   if (current_ == 0) return ArtView::NoTrack;
   const int i = find(current_);
   if (i >= 0) return m_.slots[i].none ? ArtView::Unavailable : ArtView::Ready;
+  // The robot fetches it itself: loading for as long as that takes.
+  if (local_) return ArtView::Loading;
   if (!peer_) return ArtView::Unavailable;
   const uint32_t since = currentSince_ > peerSince_ ? currentSince_ : peerSince_;
   return nowMs - since < kArtLoadingTimeoutMs ? ArtView::Loading : ArtView::Unavailable;

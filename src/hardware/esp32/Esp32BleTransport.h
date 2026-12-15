@@ -40,6 +40,10 @@ class Esp32BleTransport : public IBleTx {
   RobotLink& link_;
   bool started_ = false;
   bool fastAdv_ = true;
+  // Advertising again while a phone is connected (slow interval): an iPhone
+  // linked from Settings > Bluetooth keeps the link, and Bluefy only finds
+  // devices that advertise. iOS reuses the existing link for Bluefy.
+  bool advWhileConnected_ = false;
 };
 
 }  // namespace re

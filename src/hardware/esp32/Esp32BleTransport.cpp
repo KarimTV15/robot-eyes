@@ -199,6 +199,13 @@ void Esp32BleTransport::poll(uint32_t nowMs) {
   if (started_ && gConn.load() == kNoConn) {
     const bool fast = link_.presence().wantsFastAdvertising(nowMs);
     if (fast != fastAdv_) startAdvertising(fast);
+  } else if (started_ && !advWhileConnected_) {
+    // Connected: the controller stopped advertising. Resume it slowly so a
+    // browser app on the same iPhone (Bluefy) can find the robot; a second
+    // phone that connects is turned away in onConnect. One attempt per
+    // connection (a failure is logged once, never retried every frame).
+    advWhileConnected_ = true;
+    startAdvertising(false);
   }
   // A received list is being written to flash: keep further events queued
   // (in order) until the result is known and ACKed.
@@ -211,6 +218,7 @@ void Esp32BleTransport::poll(uint32_t nowMs) {
         link_.onConnect(static_cast<uint16_t>(e.value), nowMs);
         break;
       case Ev::Disconnect:
+        advWhileConnected_ = false;  // the library restarts advertising itself
         link_.onDisconnect(nowMs);
         break;
       case Ev::Mtu:

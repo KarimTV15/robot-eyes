@@ -8,6 +8,7 @@
 #include "../common/IBacklight.h"
 #include "../common/IClock.h"
 #include "../common/IDisplay.h"
+#include "../common/INetService.h"
 #include "../common/IOutput.h"
 #include "../common/ISettings.h"
 #include "../common/ITouch.h"
@@ -37,6 +38,7 @@ struct Platform {
   // optional: deletes all stored Bluetooth bonds (serial "ble forget")
   bool (*forgetBonds)() = nullptr;
   ISettings* settings = nullptr;  // optional: keeps the drink interval over a restart
+  INetService* net = nullptr;     // optional: Wi-Fi + Spotify covers ("wifi", "spotify" commands)
 };
 
 class App {

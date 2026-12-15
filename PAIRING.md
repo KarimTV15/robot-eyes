@@ -34,6 +34,7 @@ Status: implemented in firmware 0.5.0 and web app 0.4.0, and tested in the emula
 | Advertising | Flags, AMS solicitation and short name "Robot" in the advertising packet. Our service UUID and "Robot Eyes" in the scan response. Built by `src/sync/Advertising.cpp` and tested to fit in 31 bytes. |
 | Fast/slow advertising | 30 ms interval for 30 s after boot or a lost connection (quick reconnect), then 211.25 ms (an Apple-recommended interval, less radio time). |
 | Advertising after disconnect | Restarts automatically. There is at most one connection for the to-do service, so no duplicates. |
+| Advertising while connected (0.6.0) | Continues at 211.25 ms. A phone linked from Settings > Bluetooth would otherwise hide the robot from Bluefy, which only lists advertising devices; iOS reuses the existing link for Bluefy. A second phone is still turned away. Unverified with the real iPhone. |
 | Known phone | At boot: "a phone is known" if a bond exists (`ble_store_util_count`). |
 | Connection display | `ConnectionPresence` (`src/sync/ConnectionPresence.cpp`), see the table below. |
 

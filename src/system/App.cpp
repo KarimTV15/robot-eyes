@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "../common/Easing.h"
+#include "../media/SpotifyCover.h"
 #include "../ui/Font.h"
 #include "../ui/Painter.h"
 
@@ -402,6 +403,13 @@ void App::executeLine(const char* line) {
   Command cmd;
   if (line[0] == '_' && line[1] == '_') {
     p_.out->write("ERR line too long\n");
+    return;
+  }
+  // Wi-Fi and Spotify settings keep the case of their values and may be
+  // long (setup page): handled by the platform's network service.
+  if (isNetCommandLine(line)) {
+    if (p_.net) p_.net->command(line, *p_.out);
+    else p_.out->write("ERR wifi/spotify: only on the robot (ESP32), not in the emulator\n");
     return;
   }
   if (!parseCommand(line, cmd, err, sizeof(err))) {

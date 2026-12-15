@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Robot Eyes – WLAN &amp; Spotify einrichten</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+    <style>
+      :root {
+        --bg: #000;
+        --card: #0f1622;
+        --line: #1b2638;
+        --field: #0b0f17;
+        --text: #e8f0ff;
+        --text-2: #9aa8bf;
+        --accent: rgb(30 150 255);
+        --ok: rgb(70 215 160);
+        --warn: rgb(255 176 92);
+        --bad: rgb(255 107 107);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        line-height: 1.5;
+        display: flex;
+        justify-content: center;
+        padding: 40px 20px;
+      }
+      main { width: 100%; max-width: 600px; }
+      .eyes { display: flex; gap: 14px; justify-content: center; margin-bottom: 18px; }
+      .eyes span { width: 34px; height: 46px; border-radius: 12px; background: var(--accent); box-shadow: 0 0 18px rgb(30 150 255 / 0.55); }
+      h1 { font-size: 28px; text-align: center; margin: 0 0 4px; }
+      .sub { text-align: center; color: var(--text-2); margin: 0 0 28px; }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px 22px; margin-bottom: 16px; }
+      .card h2 { font-size: 17px; margin: 0 0 10px; display: flex; gap: 10px; align-items: center; }
+      .num { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: rgb(30 150 255 / 0.16); color: var(--accent); font-size: 14px; align-items: center; justify-content: center; flex: none; }
+      ol { margin: 0 0 12px; padding-left: 22px; }
+      li { margin: 4px 0; }
+      label { display: block; font-size: 14px; color: var(--text-2); margin: 10px 0 4px; }
+      input[type='text'], input[type='password'] {
+        width: 100%; font: inherit; color: var(--text); background: var(--field);
+        border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+      }
+      input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      button {
+        font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0;
+        border-radius: 999px; padding: 11px 24px; cursor: pointer; margin-top: 14px;
+      }
+      button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .copy { display: flex; gap: 8px; align-items: center; }
+      .copy code { flex: 1; overflow-x: auto; white-space: nowrap; }
+      .copy button { margin: 0; padding: 6px 14px; font-size: 14px; }
+      code { background: var(--field); padding: 6px 10px; border-radius: 8px; font-size: 14px; }
+      .status { margin-top: 12px; font-size: 15px; }
+      .ok { color: var(--ok); }
+      .warn { color: var(--warn); }
+      .bad { color: var(--bad); }
+      .muted { color: var(--text-2); font-size: 14px; }
+      .show { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--text-2); margin-top: 8px; }
+      pre { background: var(--field); border-radius: 10px; padding: 12px; font-size: 13px; white-space: pre-wrap; max-height: 260px; overflow: auto; margin: 12px 0 0; }
+      a { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyes" aria-hidden="true"><span></span><span></span></div>
+      <h1>WLAN &amp; Spotify einrichten</h1>
+      <p class="sub">Damit der Roboter Albumcover selbst von Spotify holt</p>
+
+      <div class="card">
+        <h2><span class="num">1</span>Spotify-App anlegen (einmalig)</h2>
+        <ol>
+          <li><a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> öffnen und mit deinem Spotify-Konto anmelden.</li>
+          <li><strong>Create app</strong>: Name z. B. „Robot Eyes“, Beschreibung beliebig.</li>
+          <li>Bei <strong>Redirect URIs</strong> genau diese Adresse eintragen und auf <strong>Add</strong> klicken:</li>
+        </ol>
+        <div class="copy"><code id="redirect"></code><button type="button" class="secondary" id="copyRedirect">Kopieren</button></div>
+        <ol start="4">
+          <li>Bei „Which API/SDKs“ <strong>Web API</strong> ankreuzen, den Bedingungen zustimmen, <strong>Save</strong>.</li>
+          <li>In der App unter <strong>Settings</strong> die <strong>Client ID</strong> kopieren und hier einfügen:</li>
+        </ol>
+        <label for="clientId">Client ID</label>
+        <input type="text" id="clientId" autocomplete="off" spellcheck="false" placeholder="32 Zeichen, z. B. 1a2b3c…" />
+      </div>
+
+      <div class="card">
+        <h2><span class="num">2</span>Bei Spotify anmelden</h2>
+        <p class="muted" style="margin:0">Der Roboter darf danach nur lesen, was gerade läuft. Er kann nichts abspielen, nichts ändern und sieht keine Playlists.</p>
+        <button type="button" id="login">Bei Spotify anmelden</button>
+        <div class="status" id="loginStatus"></div>
+      </div>
+
+      <div class="card">
+        <h2><span class="num">3</span>WLAN-Netze (bis zu 3)</h2>
+        <p class="muted" style="margin:0 0 6px">Der Roboter nimmt das erste, das er findet. Er kann nur <strong>2,4 GHz</strong>.</p>
+        <p class="muted" style="margin:0">
+          <strong>iPhone-Hotspot:</strong> Name wie unter Einstellungen → Allgemein → Info → Name (z. B. „iPhone von Karim“).
+          Unter Einstellungen → Persönlicher Hotspot „Zugriff für andere erlauben“ und <strong>„Kompatibilität maximieren“</strong> einschalten.
+        </p>
+        <div id="nets"></div>
+        <label class="show"><input type="checkbox" id="showPw" /> Passwörter anzeigen</label>
+      </div>
+
+      <div class="card">
+        <h2><span class="num">4</span>Auf den Roboter übertragen</h2>
+        <p class="muted" style="margin:0">Roboter per USB-C an diesen Laptop anschließen. Nur in <strong>Chrome</strong> oder <strong>Edge</strong>.
+          Im Fenster das Gerät wählen (meist „USB JTAG/serial debug unit“) → <strong>Verbinden</strong>.</p>
+        <button type="button" id="send">Auf Roboter speichern</button>
+        <button type="button" class="secondary" id="status">Nur Status abfragen</button>
+        <div class="status" id="sendStatus"></div>
+        <pre id="log" hidden></pre>
+      </div>
+
+      <p class="muted">Deine Daten bleiben bei dir: Die Spotify-Anmeldung läuft direkt zwischen diesem Browser und Spotify, WLAN-Passwort und
+        Spotify-Schlüssel gehen nur über das USB-Kabel an den Roboter. Diese Seite speichert nur die Client ID (im Browser).
+        Ohne Internet am Roboter kommen Cover weiterhin über die Aufgaben-App in Bluefy.</p>
+      <p class="muted" style="text-align:center"><a href="../flash/">Firmware-Update</a> · <a href="../">Aufgaben-App</a></p>
+    </main>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const SCOPES = 'user-read-currently-playing user-read-playback-state';
+      const redirectUri = location.origin + location.pathname.replace(/index\.html$/, '');
+      const CLIENT_KEY = 'robotEyes.spotifyClientId';
+      const enc = new TextEncoder();
+
+      $('redirect').textContent = redirectUri;
+      $('copyRedirect').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(redirectUri);
+          $('copyRedirect').textContent = 'Kopiert ✓';
+        } catch {
+          $('copyRedirect').textContent = 'Bitte markieren';
+        }
+      };
+
+      const clientInput = $('clientId');
+      clientInput.value = localStorage.getItem(CLIENT_KEY) || '';
+      clientInput.oninput = () => localStorage.setItem(CLIENT_KEY, clientInput.value.trim());
+
+      // ---------------------------------------------------------- Spotify (PKCE)
+      const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const randomString = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+      const setLogin = (html, cls) => {
+        $('loginStatus').className = 'status ' + (cls || '');
+        $('loginStatus').innerHTML = html;
+      };
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+      $('login').onclick = async () => {
+        const clientId = clientInput.value.trim();
+        if (!/^[A-Za-z0-9]{16,64}$/.test(clientId)) {
+          setLogin('Bitte zuerst die Client ID aus Schritt 1 einfügen.', 'warn');
+          clientInput.focus();
+          return;
+        }
+        const verifier = randomString(48);
+        const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(verifier))));
+        const state = randomString(16);
+        sessionStorage.setItem('robotEyes.pkce', JSON.stringify({ verifier, state, clientId }));
+        const q = new URLSearchParams({
+          client_id: clientId,
+          response_type: 'code',
+          redirect_uri: redirectUri,
+          code_challenge_method: 'S256',
+          code_challenge: challenge,
+          scope: SCOPES,
+          state,
+        });
+        location.assign('https://accounts.spotify.com/authorize?' + q.toString());
+      };
+
+      async function finishLogin() {
+        const params = new URLSearchParams(location.search);
+        if (!params.has('code') && !params.has('error')) return;
+        history.replaceState(null, '', location.pathname);  // the code is single-use: remove it from the address bar
+        const saved = JSON.parse(sessionStorage.getItem('robotEyes.pkce') || 'null');
+        sessionStorage.removeItem('robotEyes.pkce');
+        if (params.get('error')) {
+          setLogin(params.get('error') === 'access_denied' ? 'Anmeldung abgebrochen.' : 'Spotify meldet: ' + esc(params.get('error')), 'warn');
+          return;
+        }
+        if (!saved || saved.state !== params.get('state')) {
+          setLogin('Die Anmeldung passt nicht zu dieser Seite. Bitte noch einmal „Bei Spotify anmelden“.', 'bad');
+          return;
+        }
+        setLogin('Anmeldung wird abgeschlossen …');
+        try {
+          const res = await fetch('https://accounts.spotify.com/api/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              grant_type: 'authorization_code',
+              code: params.get('code'),
+              redirect_uri: redirectUri,
+              client_id: saved.clientId,
+              code_verifier: saved.verifier,
+            }),
+          });
+          const tok = await res.json();
+          if (!res.ok || !tok.refresh_token) throw new Error(tok.error_description || tok.error || 'HTTP ' + res.status);
+          sessionStorage.setItem('robotEyes.login', JSON.stringify({ clientId: saved.clientId, refresh: tok.refresh_token }));
+          await showPlaying(tok.access_token);
+        } catch (e) {
+          setLogin('Anmeldung fehlgeschlagen: ' + esc(e.message) + '<br>Stimmt die Redirect URI in der Spotify-App genau?', 'bad');
+        }
+      }
+
+      // Proves the login works: shows what Spotify plays right now.
+      async function showPlaying(access) {
+        let now = '';
+        try {
+          const r = await fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=episode', {
+            headers: { Authorization: 'Bearer ' + access },
+          });
+          if (r.status === 200) {
+            const j = await r.json();
+            if (j.item) now = '<br><span class="muted">Spotify spielt gerade: ' + esc(j.item.name) + (j.item.artists ? ' – ' + esc(j.item.artists.map((a) => a.name).join(', ')) : '') + '</span>';
+          } else if (r.status === 204) {
+            now = '<br><span class="muted">Spotify spielt gerade nichts (das ist in Ordnung).</span>';
+          } else if (r.status === 403) {
+            now = '<br><span class="warn">Spotify verweigert den Zugriff (403). Ist das Konto, mit dem du angemeldet bist, dasselbe wie das der Spotify-App?</span>';
+          }
+        } catch {
+          /* only a check */
+        }
+        setLogin('✓ Bei Spotify angemeldet. Jetzt Schritt 3 und 4.' + now, 'ok');
+        updateButtons();
+      }
+
+      function loginData() {
+        return JSON.parse(sessionStorage.getItem('robotEyes.login') || 'null');
+      }
+
+      // ---------------------------------------------------------- Wi-Fi rows
+      for (let i = 0; i < 3; i++) {
+        const div = document.createElement('div');
+        div.className = 'row';
+        div.innerHTML =
+          `<div><label for="ssid${i}">${i === 0 ? 'WLAN-Name' : 'WLAN-Name ' + (i + 1) + ' (optional)'}</label>` +
+          `<input type="text" id="ssid${i}" autocomplete="off" spellcheck="false" maxlength="32" placeholder="${i === 1 ? 'z. B. iPhone von Karim' : ''}" /></div>` +
+          `<div><label for="pass${i}">Passwort</label><input type="password" id="pass${i}" autocomplete="off" maxlength="63" /></div>`;
+        $('nets').appendChild(div);
+      }
+      $('showPw').onchange = () => {
+        for (let i = 0; i < 3; i++) $('pass' + i).type = $('showPw').checked ? 'text' : 'password';
+      };
+
+      function networks() {
+        const out = [];
+        for (let i = 0; i < 3; i++) {
+          const ssid = $('ssid' + i).value;
+          const pass = $('pass' + i).value;
+          if (!ssid.trim()) continue;
+          out.push({ ssid, pass, row: i + 1 });
+        }
+        return out;
+      }
+
+      // ---------------------------------------------------------- Web Serial
+      const setSend = (html, cls) => {
+        $('sendStatus').className = 'status ' + (cls || '');
+        $('sendStatus').innerHTML = html;
+      };
+      const hex = (s) => Array.from(enc.encode(s), (b) => b.toString(16).padStart(2, '0')).join('');
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+      function updateButtons() {
+        const ok = 'serial' in navigator;
+        $('send').disabled = !ok;
+        $('status').disabled = !ok;
+        if (!ok) setSend('Dieser Browser kann nicht auf USB zugreifen. Bitte <strong>Chrome</strong> oder <strong>Edge</strong> am Laptop verwenden.', 'warn');
+      }
+
+      class RobotSerial {
+        constructor(port) {
+          this.port = port;
+          this.lines = [];
+          this.buf = '';
+          this.log = [];
+        }
+        async open() {
+          await this.port.open({ baudRate: 115200 });
+          this.writer = this.port.writable.getWriter();
+          this.reader = this.port.readable.getReader();
+          this.reading = this.readLoop();
+        }
+        async readLoop() {
+          const dec = new TextDecoder();
+          try {
+            for (;;) {
+              const { value, done } = await this.reader.read();
+              if (done) break;
+              this.buf += dec.decode(value, { stream: true });
+              let i;
+              while ((i = this.buf.search(/\r?\n/)) >= 0) {
+                const line = this.buf.slice(0, i).replace(/\r$/, '');
+                this.buf = this.buf.slice(this.buf[i] === '\r' ? i + 2 : i + 1);
+                this.lines.push(line);
+              }
+            }
+          } catch {
+            /* port closed */
+          }
+        }
+        async write(text) {
+          await this.writer.write(enc.encode(text));
+        }
+        // Waits for a line that matches; older lines are dropped.
+        async waitFor(re, ms) {
+          const end = Date.now() + ms;
+          while (Date.now() < end) {
+            while (this.lines.length) {
+              const l = this.lines.shift();
+              if (re.test(l)) return l;
+            }
+            await sleep(30);
+          }
+          return null;
+        }
+        async command(line, re = /^(OK|ERR)\b/, ms = 3000) {
+          this.lines.length = 0;
+          await this.write(line + '\n');
+          return this.waitFor(re, ms);
+        }
+        async close() {
+          try { await this.reader.cancel(); } catch {}
+          try { this.reader.releaseLock(); } catch {}
+          try { this.writer.releaseLock(); } catch {}
+          try { await this.port.close(); } catch {}
+        }
+      }
+
+      function showLog(lines) {
+        $('log').hidden = false;
+        $('log').textContent = lines.join('\n');
+      }
+
+      async function withRobot(fn) {
+        let port;
+        try {
+          port = await navigator.serial.requestPort();
+        } catch {
+          setSend('Kein Gerät gewählt.', 'warn');
+          return;
+        }
+        const robot = new RobotSerial(port);
+        try {
+          await robot.open();
+        } catch (e) {
+          setSend('Der Anschluss lässt sich nicht öffnen (' + esc(e.message) + '). Ist noch ein anderes Programm oder Tab damit verbunden?', 'bad');
+          return;
+        }
+        try {
+          setSend('Verbinde mit dem Roboter …');
+          // The robot may restart when the port opens: give it time, then
+          // check it answers ("spotify" prints a status line).
+          await sleep(800);
+          let hello = await robot.command('spotify', /^spotify:/, 2500);
+          if (!hello) {
+            await robot.waitFor(/Type 'help'/, 9000);
+            hello = await robot.command('spotify', /^spotify:/, 3000);
+          }
+          if (!hello) {
+            setSend('Der Roboter antwortet nicht. Läuft die neue Firmware (0.6.0 oder neuer)? Sonst zuerst das <a href="../flash/">Firmware-Update</a>.', 'bad');
+            return;
+          }
+          await fn(robot);
+        } catch (e) {
+          setSend('Fehler: ' + esc(e.message), 'bad');
+        } finally {
+          await robot.close();
+        }
+      }
+
+      async function readStatus(robot, log) {
+        robot.lines.length = 0;
+        await robot.write('spotify\n');
+        const deadline = Date.now() + 2500;
+        while (Date.now() < deadline) {
+          while (robot.lines.length) {
+            const l = robot.lines.shift();
+            if (/^(spotify|wifi):/.test(l)) log.push(l);
+            if (/^wifi:/.test(l)) return;
+          }
+          await sleep(30);
+        }
+      }
+
+      $('status').onclick = () =>
+        withRobot(async (robot) => {
+          const log = [];
+          await readStatus(robot, log);
+          showLog(log);
+          setSend('Status gelesen.', 'ok');
+        });
+
+      $('send').onclick = () => {
+        // Checked before the USB dialog opens.
+        const nets = networks();
+        const login = loginData();
+        if (!nets.length && !login) {
+          setSend('Nichts zu übertragen: Melde dich bei Spotify an (Schritt 2) und/oder trage ein WLAN ein (Schritt 3).', 'warn');
+          return;
+        }
+        for (const n of nets) {
+          if (enc.encode(n.ssid).length > 32) return setSend(`WLAN ${n.row}: Der Name ist zu lang (max. 32 Zeichen).`, 'bad');
+          if (n.pass && (n.pass.length < 8 || enc.encode(n.pass).length > 63))
+            return setSend(`WLAN ${n.row}: Das Passwort muss 8 bis 63 Zeichen haben (oder leer sein für ein offenes Netz).`, 'bad');
+        }
+        return withRobot(async (robot) => {
+          const log = [];
+          const run = async (line, shown) => {
+            const r = await robot.command(line);
+            log.push('> ' + shown);
+            log.push(r || '(keine Antwort)');
+            if (!r || r.startsWith('ERR')) throw new Error(r ? r.slice(4) : 'keine Antwort vom Roboter');
+          };
+          if (nets.length) {
+            await run('wifi clear', 'wifi clear');
+            for (const n of nets) await run(`wifi addhex ${hex(n.ssid)} ${n.pass ? hex(n.pass) : ''}`.trim(), `wifi add "${n.ssid}" ********`);
+          }
+          if (login) {
+            await run(`spotify set ${login.clientId} ${login.refresh}`, 'spotify set ******** ********');
+            sessionStorage.removeItem('robotEyes.login');  // the robot has it now
+          }
+          await readStatus(robot, log);
+          showLog(log);
+          setSend(
+            '✓ Gespeichert. Spiel etwas in Spotify ab und öffne auf dem Roboter den Musikbildschirm: das Cover kommt nach ein paar Sekunden.' +
+              (login ? '' : '<br><span class="muted">Spotify-Anmeldung wurde nicht übertragen (nicht angemeldet oder schon übertragen).</span>'),
+            'ok',
+          );
+        });
+      };
+
+      updateButtons();
+      if (loginData()) setLogin('✓ Bei Spotify angemeldet. Jetzt Schritt 3 und 4.', 'ok');
+      finishLogin();
+    </script>
+  </body>
+</html>

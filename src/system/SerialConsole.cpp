@@ -64,7 +64,13 @@ const char* commandHelpText() {
          "  ble forget        delete all stored pairings (pair the iPhone again)\n"
          "  drink             drink reminder status ('Trinkpause!')\n"
          "  drink now         show the drink reminder now\n"
-         "  drink <min>|off   remind every <min> minutes (1..240), or switch off\n";
+         "  drink <min>|off   remind every <min> minutes (1..240), or switch off\n"
+         "  wifi              Wi-Fi networks for album covers (robot only)\n"
+         "  wifi add <name> [<password>]   store a network (max 3; also the iPhone hotspot)\n"
+         "  wifi clear        forget all networks\n"
+         "  spotify           Spotify cover status (robot only)\n"
+         "  spotify set <client id> <refresh token>   from the setup page\n"
+         "  spotify off       forget the Spotify login\n";
 }
 
 bool parseCommand(const char* line, Command& out, char* err, int errLen) {
