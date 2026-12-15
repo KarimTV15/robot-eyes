@@ -68,6 +68,7 @@ App::App(const Platform& platform, uint16_t* framebuffer, uint32_t seed)
   eyes_.setRenderWorker(p_.worker);
   menuCtx_.system = p_.system;
   menuCtx_.perf = &perf_;
+  menuCtx_.drink = &eyes_.drink();
   dashboard_.setContext(&menuCtx_);
   music_.setContext(&menuCtx_);
   bluetooth_.setContext(&menuCtx_);
@@ -158,6 +159,10 @@ void App::begin(bool withBoot) {
   perf_.reset(p_.clock->micros());
   screens_.setActive(0, now);
   eyes_.restart(now, withBoot);
+  const uint32_t drinkMin =
+      p_.settings ? p_.settings->getU32("drinkMin", cfg::kDrinkDefaultIntervalMin) : cfg::kDrinkDefaultIntervalMin;
+  eyes_.drink().begin(now, drinkMin);
+  savedDrinkVersion_ = eyes_.drink().settingsVersion();
   canvas_.fill(packRGB565(cfg::kBackgroundR, cfg::kBackgroundG, cfg::kBackgroundB));
   firstFrame_ = true;
   nextFrameUs_ = 0;
@@ -236,12 +241,59 @@ bool App::tick() {
   }
   overlayWasOn_ = overlayOn;
   perf_.renderDone(p_.clock->micros());
+  saveSettings();
 
   const bool presented = !dirty.empty();
   if (presented && p_.display) p_.display->present(canvas_, dirty);
   perf_.frameEnd(p_.clock->micros(), presented);
   firstFrame_ = false;
   return true;
+}
+
+void App::saveSettings() {
+  // Only when the interval changed (robot button or console): one NVS write.
+  if (eyes_.drink().settingsVersion() == savedDrinkVersion_) return;
+  savedDrinkVersion_ = eyes_.drink().settingsVersion();
+  if (p_.settings) p_.settings->setU32("drinkMin", eyes_.drink().intervalMin());
+}
+
+void App::runDrinkCommand(const Command& cmd, uint32_t now) {
+  DrinkReminder& d = eyes_.drink();
+  char buf[160];
+  if (cmd.index == 1) {  // drink now
+    if (activeScreen() != ScreenId::Eyes) showScreen(ScreenId::Eyes);
+    if (!eyes_.drinkNow(now)) {
+      p_.out->write(d.showing() ? "ERR the glass is already showing\n"
+                                : "ERR robot is asleep - double tap (or 'wake') first\n");
+      return;
+    }
+    p_.out->write("OK drink reminder shown - tap the eyes to drink\n");
+    return;
+  }
+  if (cmd.index == 2) {
+    d.setInterval(cmd.minutes, now);
+    saveSettings();
+    if (cmd.minutes == 0) std::snprintf(buf, sizeof(buf), "OK drink reminder off\n");
+    else std::snprintf(buf, sizeof(buf), "OK drink reminder every %lu min (next in %lu min)\n",
+                       static_cast<unsigned long>(cmd.minutes), static_cast<unsigned long>(cmd.minutes));
+    p_.out->write(buf);
+    return;
+  }
+  if (d.intervalMin() == 0) {
+    std::snprintf(buf, sizeof(buf), "drink: off | phase %s | shown %lu drunk %lu missed %lu\n",
+                  drinkPhaseName(d.phase()), static_cast<unsigned long>(d.shownCount()),
+                  static_cast<unsigned long>(d.drunkCount()), static_cast<unsigned long>(d.missedCount()));
+  } else {
+    const uint32_t ms = d.msUntilDue(now);
+    std::snprintf(buf, sizeof(buf),
+                  "drink: every %lu min | phase %s | next in %lu:%02lu min%s | shown %lu drunk %lu missed %lu\n",
+                  static_cast<unsigned long>(d.intervalMin()), drinkPhaseName(d.phase()),
+                  static_cast<unsigned long>(ms / 60000u), static_cast<unsigned long>((ms / 1000u) % 60u),
+                  ms == 0 && !d.showing() ? " (waits for the eyes)" : "",
+                  static_cast<unsigned long>(d.shownCount()), static_cast<unsigned long>(d.drunkCount()),
+                  static_cast<unsigned long>(d.missedCount()));
+  }
+  p_.out->write(buf);
 }
 
 void App::drawOverlay() {
@@ -415,6 +467,9 @@ void App::executeLine(const char* line) {
       return;
     case CommandType::Tasks:
       printTasks();
+      return;
+    case CommandType::Drink:
+      runDrinkCommand(cmd, now);
       return;
     case CommandType::Ble:
       if (cmd.index == 1) {  // ble forget

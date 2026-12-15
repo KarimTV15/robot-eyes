@@ -32,8 +32,12 @@ class BluetoothScreen : public InfoScreen {
 class DeviceScreen : public InfoScreen {
  public:
   const char* name() const override { return "device"; }
+  // The "Trinken" pill: tap cycles the drink reminder 60 -> 45 -> off.
+  static constexpr int kDrinkButton = 1;
 
  protected:
+  int hitTest(int x, int y) const override;
+  void onButton(int id, uint32_t now) override;
   uint32_t viewKey(uint32_t now) const override;
   void draw(Canvas& c, Painter& p, uint32_t now) override;
 };

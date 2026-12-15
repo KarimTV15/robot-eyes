@@ -189,6 +189,29 @@ constexpr uint32_t kRapidTapWindowMs = 1700;
 // Touch follow: finger offset (px from center) that maps to gaze = 1.
 constexpr float kFollowRangePx = 120.0f;
 
+// ------------------------------------------------------ drink reminder --
+// Every kDrinkDefaultIntervalMin minutes a glass of water appears under the
+// eyes and fills up ("Trinkpause!"). A tap means "drunk": the robot sips the
+// glass empty and smiles. Never shown while asleep or on another screen; a
+// due reminder waits for the eyes (DRINK_REMINDER.md).
+constexpr uint32_t kDrinkDefaultIntervalMin = 60;  // 0 = off
+constexpr uint32_t kDrinkMaxIntervalMin = 240;     // console 'drink <minutes>'
+constexpr uint32_t kDrinkQuietMs = 1500;     // no touch for this long before it appears
+constexpr uint32_t kDrinkAppearMs = 700;     // glass pops in, eyes "oh!"
+constexpr uint32_t kDrinkFillMs = 2400;      // water pours in
+constexpr uint32_t kDrinkHoldMs = 120000;    // waits this long for the tap
+constexpr uint32_t kDrinkSipMs = 2200;       // drinking after the tap
+constexpr uint32_t kDrinkVanishMs = 650;     // glass fades away
+constexpr float kDrinkFullLevel = 0.82f;     // water level when full (0..1)
+// Glass geometry (below the eyes, inside the round display).
+constexpr float kDrinkGlassCx = 180.0f;
+constexpr float kDrinkGlassTop = 258.0f;
+constexpr float kDrinkGlassHeight = 62.0f;
+constexpr float kDrinkGlassTopWidth = 54.0f;
+constexpr float kDrinkGlassBottomWidth = 42.0f;
+constexpr int kDrinkTextBaseline = 86;       // "Trinkpause!" above the eyes
+constexpr uint32_t kDrinkWaveMs = 1400;      // one wave period on the water
+
 // ------------------------------------------------------ screens & to-do --
 // A swipe left or right on the eyes opens the dashboard; on the dashboard
 // and its sections a horizontal swipe goes one level back.

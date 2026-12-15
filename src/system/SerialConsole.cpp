@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "config.h"
+
 namespace re {
 
 namespace {
@@ -59,7 +61,10 @@ const char* commandHelpText() {
          "  tasks             print the synchronized task list\n"
          "  toggle <n>        complete or reopen task n (number from 'tasks')\n"
          "  ble               Bluetooth link and sync status\n"
-         "  ble forget        delete all stored pairings (pair the iPhone again)\n";
+         "  ble forget        delete all stored pairings (pair the iPhone again)\n"
+         "  drink             drink reminder status ('Trinkpause!')\n"
+         "  drink now         show the drink reminder now\n"
+         "  drink <min>|off   remind every <min> minutes (1..240), or switch off\n";
 }
 
 bool parseCommand(const char* line, Command& out, char* err, int errLen) {
@@ -175,6 +180,32 @@ bool parseCommand(const char* line, Command& out, char* err, int errLen) {
     }
     setErr(err, errLen, "usage: ble [forget]");
     return false;
+  }
+  if (eq(cmd, "drink")) {
+    out.type = CommandType::Drink;
+    if (n == 1) return true;  // index 0: status
+    const char* usage = "usage: drink [now|off|<minutes 1..240>]";
+    if (n != 2) {
+      setErr(err, errLen, usage);
+      return false;
+    }
+    if (eq(tok[1], "now")) {
+      out.index = 1;
+      return true;
+    }
+    out.index = 2;
+    if (eq(tok[1], "off")) {
+      out.minutes = 0;
+      return true;
+    }
+    float v;
+    if (!parseFloat(tok[1], v) || v < 1.0f || v > static_cast<float>(cfg::kDrinkMaxIntervalMin) ||
+        v != static_cast<float>(static_cast<int>(v))) {
+      setErr(err, errLen, usage);
+      return false;
+    }
+    out.minutes = static_cast<uint32_t>(v);
+    return true;
   }
   if (eq(cmd, "anim")) {
     if (!expectArgs(1, "anim <name>   (e.g. 'anim wiggle', see 'help')")) return false;

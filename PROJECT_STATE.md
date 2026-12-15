@@ -1,6 +1,13 @@
 # PROJECT_STATE — Robot Eyes + Robot Tasks
 
-Stand: 2026-12-15 · Firmware **0.5.0** (am 2026-12-15 auf das Board geflasht und über die Konsole getestet) · Web-App 0.4.0 · Protokoll v1 (abwärtskompatibel erweitert) · Board: **Waveshare ESP32-S3 1.85C** an COM3, darauf läuft 0.5.0
+Stand: 2026-12-15 · Firmware **0.5.1** (gebaut, **nicht geflasht**) · Web-App 0.4.0 · Protokoll v1 (abwärtskompatibel erweitert) · Board: **Waveshare ESP32-S3 1.85C** an COM3, darauf läuft 0.5.0
+
+## Neu in 0.5.1
+
+| Bereich | Status |
+|---|---|
+| **Trinkerinnerung** alle 60 Min (am Gerät-Bildschirm 45 / aus): Glas mit Wasser unter den Augen, „Trinkpause!“, Tippen = getrunken („Prost!“), nie im Schlaf, wartet auf die Augen, Abstand bleibt nach Neustart ([DRINK_REMINDER.md](DRINK_REMINDER.md)) | ✅ 8 Unit-, 8 Integrations-, 1 Konsolen- und 1 Bildtest; alle 6 Firmware-Varianten bauen; am Board noch nicht geflasht |
+| Konsole `drink [now|off|<Minuten>]`, Emulator-Taste 0 | ✅ |
 
 ## Neu in 0.5.0
 
@@ -50,7 +57,7 @@ Augen ⇄ (Wischen links/rechts) ⇄ Übersicht ─┬─ Musik      ← IMediaS
 
 ## Verifiziert (mit Nachweis)
 
-- **C++-Tests (0.5.0):** unit 88, integration 61, rendering 12, regression 1 – alle grün.
+- **C++-Tests (0.5.1):** unit 97, integration 69, rendering 13, regression 1 – alle grün.
 - **Web-App (0.4.0):** 57 Tests grün, davon 12 Interop-Tests gegen den echten C++-Roboter (neu: Cover Ende-zu-Ende). `tsc` und `npm run build` OK.
 - **Board 1.85C:**
   - 59 FPS in `status`.

@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "../common/IOutput.h"
+#include "../behavior/DrinkReminder.h"
 #include "../media/Media.h"
 #include "../sync/RobotLink.h"
 #include "../system/PerformanceMonitor.h"
@@ -22,6 +23,7 @@ struct MenuContext {
   IMediaSource* media = nullptr;
   ISystemInfo* system = nullptr;
   const PerformanceMonitor* perf = nullptr;
+  DrinkReminder* drink = nullptr;  // device screen: interval button
 };
 
 class MenuScreen : public BaseScreen {

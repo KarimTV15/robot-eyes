@@ -9,6 +9,7 @@
 #include "../common/IClock.h"
 #include "../common/IDisplay.h"
 #include "../common/IOutput.h"
+#include "../common/ISettings.h"
 #include "../common/ITouch.h"
 #include "../common/IWorker.h"
 #include "../input/TouchTransform.h"
@@ -35,6 +36,7 @@ struct Platform {
   IWorker* worker = nullptr;      // optional second core for rendering
   // optional: deletes all stored Bluetooth bonds (serial "ble forget")
   bool (*forgetBonds)() = nullptr;
+  ISettings* settings = nullptr;  // optional: keeps the drink interval over a restart
 };
 
 class App {
@@ -73,6 +75,9 @@ class App {
   TodoScreen& todo() { return todo_; }
   DashboardScreen& dashboard() { return dashboard_; }
   MusicScreen& music() { return music_; }
+  DeviceScreen& device() { return device_; }
+  // Persistent settings (drink interval); read again by begin().
+  void attachSettings(ISettings* settings) { p_.settings = settings; }
   const PerformanceMonitor& perf() const { return perf_; }
   Canvas& canvas() { return canvas_; }
   const TouchSample& lastTouch() const { return lastTouch_; }
@@ -88,6 +93,8 @@ class App {
   void runTransition(uint32_t now, uint64_t nowUs);
   void printTasks();
   void printBle();
+  void runDrinkCommand(const Command& cmd, uint32_t now);
+  void saveSettings();
   void runMediaCommand(const Command& cmd);
   int indexOf(ScreenId id) const;
   int addScreen(BaseScreen* s, ScreenId id);
@@ -123,6 +130,7 @@ class App {
 
   uint32_t lastTouchPollMs_ = 0;
   uint32_t lastMediaVersion_ = 0;  // to forward track changes to the link
+  uint32_t savedDrinkVersion_ = 0;  // drink interval last written to the settings
   uint64_t nextFrameUs_ = 0;
   bool firstFrame_ = true;
   bool showFps_;

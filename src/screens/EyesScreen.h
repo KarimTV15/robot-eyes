@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "../behavior/BehaviorController.h"
+#include "../behavior/DrinkReminder.h"
 #include "../common/Random.h"
 #include "../eyes/EyeRenderer.h"
 #include "../eyes/EyesEngine.h"
@@ -43,6 +44,11 @@ class EyesScreen : public BaseScreen {
   BehaviorController& behavior() { return behavior_; }
   const BehaviorController& behavior() const { return behavior_; }
   GestureRecognizer& gestures() { return gestures_; }
+  DrinkReminder& drink() { return drink_; }
+  const DrinkReminder& drink() const { return drink_; }
+  // Shows the drink reminder now (console 'drink now'). False while asleep
+  // or when a glass is already showing.
+  bool drinkNow(uint32_t now);
   const EyeRenderer& renderer() const { return renderer_; }
   void setRenderWorker(IWorker* worker) { renderer_.setWorker(worker); }
   // Observer for every recognized gesture (tests, logging). May be null.
@@ -52,6 +58,9 @@ class EyesScreen : public BaseScreen {
   }
 
  private:
+  void startDrink(uint32_t now);
+  void drawDrink(Canvas& canvas, const DrinkOverlay& o, const Rect& clip) const;
+
   Random rng_;
   EyesEngine engine_;
   GestureRecognizer gestures_;
@@ -59,6 +68,9 @@ class EyesScreen : public BaseScreen {
   EyeRenderer renderer_;
   FrameState last_;
   bool hasLast_ = false;
+  DrinkReminder drink_;
+  DrinkOverlay lastDrink_;
+  uint32_t nowMs_ = 0;
   uint32_t lastUpdateMs_ = 0;
   bool started_ = false;
   TouchSample lastTouch_;

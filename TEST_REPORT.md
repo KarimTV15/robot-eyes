@@ -1,5 +1,21 @@
 # TEST_REPORT
 
+## Firmware 0.5.1 (Trinkerinnerung)
+
+Stand: 2026-12-15 · **nicht geflasht** (auf dem Board läuft 0.5.0)
+
+| Prüfung | Ergebnis |
+|---|---|
+| C++ unit | **97 Tests, 0 Fehler** (neu: 8 × `drink_*`, `console_parse_drink`) |
+| C++ integration | **69 Tests, 0 Fehler** (neu: 8 × `drink_*` – Standard 60 Min, Tippen = getrunken, nie im Schlaf und weckt nicht, Doppeltipp ist kein „getrunken“, verpasst, wartet auf die Augen, aus, Abstand gespeichert und nach Neustart gelesen) |
+| C++ rendering | **13 Tests, 0 Fehler** (neu: `visual_drink_reminder`, Referenzbild `drink_glass.png`; `device.png` mit dem Knopf „Trinken: 60 Min“ nach Sichtprüfung erneuert) |
+| C++ regression (30 min Soak) | **0 Fehler**, 81 793 Frames, 0 Heap-Allokationen in der Schleife |
+| Web-App `npx vitest run` | **57 Tests, 0 Fehler** (12 Interop-Tests gegen den C++-Roboter) |
+| PlatformIO, alle 6 Umgebungen | **SUCCESS**; `robot_eyes_185c` RAM 48 396 B (14,8 %), Flash 1 032 170 B (15,7 %); `robot_eyes_185` 1 032 182 B; `_open` 1 030 482 / 1 030 494 B; `hwtest_*` unverändert 457 639 / 457 695 B |
+| Warnungen | nur `-Wstringop-overflow` aus der Espressif-BLE-Bibliothek (`BLERemoteGatt.nimble.cpp`), nicht aus Projektcode |
+
+Images mit Version 0.5.1 und „Trinkpause“ liegen in `flash/` (neue `SHA256SUMS.txt`).
+
 ## Firmware 0.5.0 / Web-App 0.4.0 (Schlaf nur per Doppeltipp, einmal koppeln, Albumcover, neue Animationen)
 
 Stand: 2026-12-15 · gleiche Werkzeuge wie unten · **nicht geflasht** (auf dem Board läuft 0.4.0), **kein iPhone-Test**.

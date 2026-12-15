@@ -14,6 +14,7 @@ enum class HostKey : uint8_t {
   F1, F12, Escape,
   T, B, A, X, L, E, M, I, K,
   G, O, C, V, J, U, Q, Y, Z,
+  Num0,  // drink reminder now
 };
 
 struct HostEvents {

@@ -33,6 +33,7 @@ enum class CommandType : uint8_t {
   ShowDevice,     // device
   Media,          // media [play|pause|toggle|next|prev]: status or command
   Anim,           // anim <name>: play one idle animation
+  Drink,          // drink [now|off|<minutes>]: drink reminder status / show / interval
 };
 
 enum class MediaAction : uint8_t { Status = 0, Play, Pause, Toggle, Next, Prev };
@@ -48,6 +49,7 @@ struct Command {
   int index = 0;
   MediaAction media = MediaAction::Status;
   char name[16] = {};  // anim <name>
+  uint32_t minutes = 0;  // drink <minutes> (0 = off)
 };
 
 // Parses one command line (case-insensitive). Returns false and writes a

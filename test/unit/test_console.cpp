@@ -142,3 +142,20 @@ TEST_CASE("unit", performance_monitor_statistics) {
   CHECK(pm.minFps() < 40.0f);
   CHECK(pm.minFps() > 25.0f);
 }
+
+TEST_CASE("unit", console_parse_drink) {
+  Command c;
+  char err[128];
+  CHECK(parseCommand("drink", c, err, sizeof(err)) && c.type == CommandType::Drink && c.index == 0);
+  CHECK(parseCommand("DRINK now", c, err, sizeof(err)) && c.type == CommandType::Drink && c.index == 1);
+  CHECK(parseCommand("drink 45", c, err, sizeof(err)) && c.index == 2 && c.minutes == 45);
+  CHECK(parseCommand("drink 60", c, err, sizeof(err)) && c.index == 2 && c.minutes == 60);
+  CHECK(parseCommand("drink off", c, err, sizeof(err)) && c.index == 2 && c.minutes == 0);
+  CHECK(parseCommand("drink 1", c, err, sizeof(err)) && c.minutes == 1);
+  const char* bad[] = {"drink 0", "drink 241", "drink -5", "drink 2.5", "drink soon", "drink now please"};
+  for (const char* b : bad) {
+    CHECK_MSG(!parseCommand(b, c, err, sizeof(err)), "%s accepted", b);
+    CHECK_MSG(std::strstr(err, "usage: drink") != nullptr, "%s: %s", b, err);
+  }
+  CHECK(std::strstr(commandHelpText(), "drink now") != nullptr);
+}

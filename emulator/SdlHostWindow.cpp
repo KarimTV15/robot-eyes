@@ -138,6 +138,7 @@ class SdlHostWindow : public IHostWindow {
   }
 
   static HostKey mapKey(SDL_Keycode k) {
+    if (k == SDLK_0 || k == SDLK_KP_0) return HostKey::Num0;
     if (k >= SDLK_1 && k <= SDLK_9) return static_cast<HostKey>(static_cast<int>(HostKey::Num1) + (k - SDLK_1));
     if (k >= SDLK_KP_1 && k <= SDLK_KP_9)
       return static_cast<HostKey>(static_cast<int>(HostKey::Num1) + (k - SDLK_KP_1));

@@ -14,6 +14,7 @@
 #include "Esp32Bench.h"
 #include "Esp32Board.h"
 #include "Esp32Platform.h"
+#include "Esp32Settings.h"
 #include "Esp32Storage.h"
 #include "Esp32Worker.h"
 #include "WaveshareBacklight.h"
@@ -129,6 +130,9 @@ void setup() {
   sysInfo = new re::Esp32SystemInfo(framebuffer);
   p.system = sysInfo;
   p.forgetBonds = [] { return ble != nullptr && ble->forgetBonds(); };
+  static re::Esp32Settings settings;
+  if (settings.begin()) p.settings = &settings;
+  else Serial.println("[settings] NVS unavailable - drink interval resets on restart");
   if (renderWorker.begin()) p.worker = &renderWorker;
   else Serial.println("[render] second core unavailable - rendering on one core");
 

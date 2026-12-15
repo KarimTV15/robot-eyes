@@ -314,6 +314,50 @@ TEST_CASE("rendering", visual_gaze_directions_and_closed) {
   compareGolden("eyes_closed", fb);
 }
 
+TEST_CASE("rendering", visual_drink_reminder) {
+  // Full glass under the eyes with "Trinkpause!" above them; everything
+  // stays blue and inside the circle.
+  test::SimHarness h(1234);
+  h.out.enabled = false;
+  h.engine().setAutoBlink(false);
+  h.engine().setMicroMovements(false);
+  h.run(300);
+  h.cmd("drink now");
+  if (std::getenv("ROBOTEYES_DIAG")) {  // frames of the whole scene for review
+    ensureDir(tf::outputDir());
+    const uint32_t at[] = {150, 450, 1200, 2000, 2800};
+    uint32_t t = 0;
+    for (uint32_t ms : at) {
+      h.run(ms - t);
+      t = ms;
+      const std::string f = std::string(tf::outputDir()) + "/drink_t" + std::to_string(ms) + ".png";
+      writePngRGB565(f.c_str(), h.fb.data(), W, H);
+    }
+    h.run(cfg::kDrinkAppearMs + cfg::kDrinkFillMs + 1500 - t);
+  } else {
+    h.run(cfg::kDrinkAppearMs + cfg::kDrinkFillMs + 1500);
+  }
+  REQUIRE(h.app->eyes().drink().phase() == DrinkPhase::Hold);
+  Image img = fromFramebuffer(h.fb);
+  checkClippingAndColor(img, "drink");
+  // the glass sits below the eyes (no overlap), the text above them
+  Box glass = litBox(img, 150, 210, 60);
+  CHECK(glass.y1 >= static_cast<int>(cfg::kDrinkGlassTop + cfg::kDrinkGlassHeight) - 4);
+  const FrameState fs = h.engine().computeFrame();
+  for (const EyeFrame& e : fs.eyes)
+    CHECK_MSG(e.cy + e.halfH < cfg::kDrinkGlassTop - 4.0f, "eye bottom %.1f reaches the glass", e.cy + e.halfH);
+  compareGolden("drink_glass", h.fb);
+  // while drinking ("Prost!")
+  h.tap(180, 180, 80);
+  h.run(cfg::kMultiTapGapMs + cfg::kDrinkSipMs / 2);
+  REQUIRE(h.app->eyes().drink().phase() == DrinkPhase::Sip);
+  if (std::getenv("ROBOTEYES_DIAG")) {
+    const std::string f = std::string(tf::outputDir()) + "/drink_sip.png";
+    writePngRGB565(f.c_str(), h.fb.data(), W, H);
+  }
+  checkClippingAndColor(fromFramebuffer(h.fb), "drink_sip");
+}
+
 TEST_CASE("rendering", visual_transitions_are_smooth) {
   // Every frame of every transition from neutral stays valid and moves smoothly.
   for (int i = 1; i < kPublicEmotionCount; ++i) {

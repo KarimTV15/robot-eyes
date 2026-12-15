@@ -392,6 +392,28 @@ bool BehaviorController::commandAnim(IdleBehavior::Action a, uint32_t now) {
   return true;
 }
 
+void BehaviorController::drinkReminderStart(uint32_t now) {
+  if (!awakeFamily()) return;
+  // Short surprise, then a happy look down at the glass while it fills.
+  const ReactionStep steps[2] = {{Emotion::Surprised, 0.75f, cfg::kDrinkAppearMs},
+                                 {Emotion::Happy, 0.55f, cfg::kDrinkFillMs}};
+  arb_.playSequence(Priority::Reaction, steps, 2, now, "drink:notice");
+  arb_.setGaze(Priority::Reaction, 0.0f, 0.3f, cfg::kDrinkAppearMs + cfg::kDrinkFillMs, now, "drink:watch", 0.2f);
+  idle_.stop(arb_);
+  applyToEngine();
+}
+
+void BehaviorController::drinkCelebrate(uint32_t now) {
+  if (!awakeFamily()) return;
+  lastInteractionMs_ = now;
+  // Happy while sipping, then a short heart-eyed "thank you".
+  const ReactionStep steps[2] = {{Emotion::Happy, 1.0f, cfg::kDrinkSipMs},
+                                 {Emotion::Love, 1.0f, 1300}};
+  arb_.playSequence(Priority::Gesture, steps, 2, now, "drink:sip");
+  arb_.setGaze(Priority::Gesture, 0.0f, 0.35f, cfg::kDrinkSipMs, now, "drink:sip", 0.18f);
+  applyToEngine();
+}
+
 void BehaviorController::commandDemo(uint32_t now) {
   if (state_ == BehaviorState::Sleeping || state_ == BehaviorState::EnteringSleep) commandWake(now);
   lastInteractionMs_ = now;

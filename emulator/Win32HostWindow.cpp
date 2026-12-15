@@ -140,6 +140,7 @@ class Win32HostWindow : public IHostWindow {
   }
 
   static HostKey mapKey(WPARAM vk) {
+    if (vk == '0' || vk == VK_NUMPAD0) return HostKey::Num0;
     if (vk >= '1' && vk <= '9') return static_cast<HostKey>(static_cast<int>(HostKey::Num1) + (vk - '1'));
     if (vk >= VK_NUMPAD1 && vk <= VK_NUMPAD9)
       return static_cast<HostKey>(static_cast<int>(HostKey::Num1) + (vk - VK_NUMPAD1));

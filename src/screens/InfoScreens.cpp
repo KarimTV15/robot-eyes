@@ -115,9 +115,29 @@ void BluetoothScreen::draw(Canvas& c, Painter& p, uint32_t now) {
 }
 
 // --------------------------------------------------------------- Device --
+namespace {
+
+// The drink reminder pill under the rows.
+constexpr float kDrinkPillW = 164.0f, kDrinkPillH = 34.0f, kDrinkPillCy = 312.0f;
+
+}  // namespace
+
+int DeviceScreen::hitTest(int x, int y) const {
+  if (ui::hitBack(x, y)) return kBackButton;
+  if (!ctx().drink) return kNoButton;
+  const float dx = std::fabs(static_cast<float>(x) - ui::kCx), dy = std::fabs(static_cast<float>(y) - kDrinkPillCy);
+  // A little larger than the pill: easier to hit with a finger.
+  return dx <= kDrinkPillW * 0.5f + 8.0f && dy <= kDrinkPillH * 0.5f + 8.0f ? kDrinkButton : kNoButton;
+}
+
+void DeviceScreen::onButton(int id, uint32_t now) {
+  if (id == kDrinkButton && ctx().drink) ctx().drink->cycleInterval(now);
+}
+
 uint32_t DeviceScreen::viewKey(uint32_t now) const {
   uint32_t k = 5;
   if (ctx().link) k = k * 31u + static_cast<uint32_t>(ctx().link->indicator());
+  if (ctx().drink) k = k * 31u + ctx().drink->intervalMin() + 1u;
   return k * 31u + now / 1000u;
 }
 
@@ -170,6 +190,29 @@ void DeviceScreen::draw(Canvas& c, Painter& p, uint32_t now) {
   std::snprintf(rows[n].value, sizeof(rows[n].value), "keine Messung");
   rows[n++].color = ui::colDim();
   drawRows(c, p, rows, n, 122);  // 7 rows: the last must stay off the round edge
+
+  // Drink reminder interval: a pill with a water drop, tap to change.
+  if (ctx().drink) {
+    const uint32_t mins = ctx().drink->intervalMin();
+    const bool on = mins > 0;
+    const bool pressed = pressedButton() == kDrinkButton;
+    const float x = ui::kCx - kDrinkPillW * 0.5f, y = kDrinkPillCy - kDrinkPillH * 0.5f;
+    p.fillRoundRect(x, y, kDrinkPillW, kDrinkPillH, kDrinkPillH * 0.5f, pressed ? ui::colCardPressed() : ui::colCard());
+    p.strokeRoundRect(x, y, kDrinkPillW, kDrinkPillH, kDrinkPillH * 0.5f, 1.5f, on ? ui::colEye() : ui::colDim(),
+                      on ? 200 : 140);
+    char label[32];
+    if (on) std::snprintf(label, sizeof(label), "Trinken: %lu Min", static_cast<unsigned long>(mins));
+    else std::snprintf(label, sizeof(label), "Trinken: aus");
+    const Font& f = fontSmall();
+    const int tw = f.measure(label);
+    const float dropW = 14.0f;
+    const int tx = static_cast<int>(ui::kCx - (dropW + static_cast<float>(tw)) * 0.5f + dropW);
+    const float dx = static_cast<float>(tx) - 9.0f, dyc = kDrinkPillCy + 2.0f;
+    const Color dc = on ? ui::colEye() : ui::colDim();
+    p.fillCircle(dx, dyc, 4.2f, dc);
+    p.fillTriangle(dx - 3.7f, dyc - 1.6f, dx + 3.7f, dyc - 1.6f, dx, dyc - 10.0f, dc);
+    f.draw(c, tx, static_cast<int>(kDrinkPillCy) + 5, label, on ? ui::colText() : ui::colDim(), 255, c.bounds());
+  }
 }
 
 }  // namespace re

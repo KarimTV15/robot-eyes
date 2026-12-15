@@ -39,6 +39,12 @@ class BehaviorController {
   // Plays one idle animation now (developer). False while asleep.
   bool commandAnim(IdleBehavior::Action a, uint32_t now);
 
+  // Drink reminder (DrinkReminder): the eyes notice the glass ("oh!"),
+  // watch it fill up, and smile while the robot drinks after the tap.
+  // Both are no-ops while not awake.
+  void drinkReminderStart(uint32_t now);
+  void drinkCelebrate(uint32_t now);
+
   BehaviorState state() const { return state_; }
   SleepPhase sleepPhase() const;
   // Number of sleep entries / wake-ups since reset (tests, soak).

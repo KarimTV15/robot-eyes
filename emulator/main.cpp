@@ -34,6 +34,7 @@
 #include "config.h"
 #include "hardware/desktop/DesktopFileStore.h"
 #include "hardware/desktop/DesktopPlatform.h"
+#include "hardware/desktop/DesktopSettings.h"
 #include "hardware/desktop/SimBle.h"
 #include "hardware/desktop/SoakDriver.h"
 #include "hardware/desktop/WsBridge.h"
@@ -93,6 +94,7 @@ void printKeys() {
       "Keys:  1 neutral 2 happy 3 sad 4 angry 5 tired 6 surprised 7 love 8 suspicious 9 wink\n"
       "       Space blink | arrows look | S sleep | W wake | D demo | F fps | F1 debug\n"
       "       R reset | N native 1:1 | P/F12 screenshot | H help | Esc quit\n"
+      "       0 drink reminder now ('Trinkpause!', click the eyes = drink)\n"
       "Menu:  swipe left/right on the eyes = dashboard | G eyes/dashboard | T tasks | O music\n"
       "       C Bluetooth | V device | Left/Right (on a menu screen) back | Up/Down scroll the list\n"
       "Music (SIMULATION, not iPhone data): J play/pause | U next | Q previous | Y next test track\n"
@@ -519,6 +521,9 @@ int main(int argc, char** argv) {
   p.clock = &clock;
   p.out = opt.soakSeconds > 0 ? static_cast<IOutput*>(&nullOut) : &stdOut;
   p.system = &sys;
+  // Drink reminder interval: kept in the data folder (in memory with --fresh).
+  DesktopSettings settings(opt.fresh ? std::string() : opt.dataDir + "/settings.txt");
+  p.settings = &settings;
 
   App app(p, fb.data(), opt.seed);
 
@@ -588,6 +593,7 @@ int main(int argc, char** argv) {
       } else {
         switch (k) {
           case HostKey::Space: std::snprintf(cmd, sizeof(cmd), "blink"); break;
+          case HostKey::Num0: std::snprintf(cmd, sizeof(cmd), "drink now"); break;
           case HostKey::Left: std::snprintf(cmd, sizeof(cmd), "%s", onEyes ? "look -1 0" : back); break;
           case HostKey::Right: std::snprintf(cmd, sizeof(cmd), "%s", onEyes ? "look 1 0" : back); break;
           case HostKey::Up:
