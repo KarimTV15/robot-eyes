@@ -1,6 +1,6 @@
 # Robot Eyes — animierte Roboteraugen für das Waveshare ESP32-S3 1.85" Rund-Display
 
-Zwei ausdrucksstarke blaue Roboteraugen auf einem runden 360×360-Display. Sie blinzeln, schauen sich um, folgen dem Finger, zeigen neun Emotionen, werden müde, schlafen ein und wachen bei Berührung wieder auf.
+Zwei ausdrucksstarke blaue Roboteraugen auf einem runden 360×360-Display. Sie blinzeln, schauen sich um, folgen dem Finger, zeigen neun Emotionen und spielen kleine Szenen (Hüpfen, Augenrollen, Tagträumen …). Schlafen gehen sie nur, wenn man doppelt auf die Augen tippt, und ein zweites Doppeltippen weckt sie wieder ([SLEEP_MODE.md](SLEEP_MODE.md)).
 
 ![Alle Ausdrücke](assets/contact_sheet.png)
 
@@ -11,8 +11,8 @@ Zwei ausdrucksstarke blaue Roboteraugen auf einem runden 360×360-Display. Sie b
 
 | Teil | Was es tut | Doku |
 |---|---|---|
-| **Roboter** (ESP32-S3 1.85C, Firmware in `src/`) | Augen mit eigener Persönlichkeit. **Wischen nach links oder rechts** öffnet die **Übersicht** mit *Musik* (was das iPhone gerade spielt, ⏮ ⏯ ⏭), *Aufgaben*, *Bluetooth* und *Gerät*; „Augen“ oder 60 s Ruhe führen zurück. BLE-Peripheral, speichert die zuletzt bestätigte Liste im Flash und zeigt sie auch offline. Tippen auf eine Aufgabe hakt sie ab. Oberfläche auf Deutsch. | dieses README, [HARDWARE_REFERENCE.md](HARDWARE_REFERENCE.md), [MEDIA_INTEGRATION.md](MEDIA_INTEGRATION.md), [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
-| **Robot Tasks** (Web-App in `webapp/`) | To-do-App fürs iPhone (React + TypeScript, IndexedDB, offline-fähig, PWA). Hauptwerkzeug zum Bearbeiten; synchronisiert automatisch per Web Bluetooth (in Bluefy). Kein Server, kein Konto. | [WEBAPP_SETUP.md](WEBAPP_SETUP.md), [IPHONE_SETUP.md](IPHONE_SETUP.md) |
+| **Roboter** (ESP32-S3 1.85C, Firmware in `src/`) | Augen mit eigener Persönlichkeit. **Wischen nach links oder rechts** öffnet die **Übersicht** mit *Musik* (was das iPhone gerade spielt, mit Albumcover, ⏮ ⏯ ⏭), *Aufgaben*, *Bluetooth* und *Gerät*; „Augen“ oder 60 s Ruhe führen zurück. BLE-Peripheral, speichert die zuletzt bestätigte Liste im Flash und zeigt sie auch offline. Tippen auf eine Aufgabe hakt sie ab. Oberfläche auf Deutsch. | dieses README, [HARDWARE_REFERENCE.md](HARDWARE_REFERENCE.md), [MEDIA_INTEGRATION.md](MEDIA_INTEGRATION.md), [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
+| **Robot Tasks** (Web-App in `webapp/`) | To-do-App fürs iPhone (React + TypeScript, IndexedDB, offline-fähig, PWA). Hauptwerkzeug zum Bearbeiten; synchronisiert automatisch per Web Bluetooth (in Bluefy) und verbindet sich beim Öffnen von selbst. Liefert auf Wunsch die Albumcover. Kein Server, kein Konto. | [WEBAPP_SETUP.md](WEBAPP_SETUP.md), [IPHONE_SETUP.md](IPHONE_SETUP.md), [PAIRING.md](PAIRING.md) |
 | **Protokoll** (`protocol/protocol.json`) | Eine Definition für Firmware, Web-App, Simulator, Tests und Doku: GATT-Service, Framing mit CRC, Acks, Retries, Deltas, transaktionale Übernahme, Konfliktregel. | [BLE_PROTOCOL.md](BLE_PROTOCOL.md) |
 | **Emulator** (`emulator/`) | Der komplette Roboter auf dem PC, inklusive virtuellem BLE-Gerät für die Web-App (`ws://127.0.0.1:8765`, klar als Simulator gekennzeichnet). | [WINDOWS_BUILD.md](WINDOWS_BUILD.md) |
 
@@ -51,20 +51,21 @@ Mit SDL2 (liegt bereits unter `..\libs\SDL2-2.32.10`): `.\build.ps1 -SdlDir ..\l
 | Maus | Wirkung |
 |---|---|
 | Klick | Tap → happy oder surprised |
-| Doppelklick | wink oder love |
+| Doppelklick (auf die Augen) | einschlafen / im Schlaf: aufwachen |
+| Dreifachklick | wink oder love |
 | Gedrückt halten | happy, solange gehalten |
 | Halten + bewegen | Augen folgen dem Zeiger |
 | Wischen | Augen schauen kurz in die Richtung |
 | Schnelle Klicks (4×) | genervt → angry |
 | Schnell nach links oder rechts ziehen (Augen) | Übersicht öffnen |
 | Übersicht: Klick auf eine Kachel / „Augen“ | Bereich öffnen / zurück zu den Augen |
-| In einem Bereich: „‹ Übersicht“ oder seitlich wischen | zurück zur Übersicht |
+| In einem Bereich: „‹ Übersicht“ oder seitlich wischen (Musik: nur wischen) | zurück zur Übersicht |
 | Auf der Liste: ziehen / Klick | scrollen / Aufgabe abhaken |
 
 | Taste | Aktion | Taste | Aktion |
 |---|---|---|---|
 | 1–9 | neutral, happy, sad, angry, tired, surprised, love, suspicious, wink | Space | Blinzeln |
-| Pfeile | Blickrichtung | S / W | Schlafen / Aufwachen |
+| Pfeile | Blickrichtung | S / W | Schlafen / Aufwachen (Entwickler) |
 | D | Emotions-Demo | F | FPS an/aus |
 | F1 | Debug-Overlay | R | Reset |
 | P / F12 | Screenshot nach `screenshots/` | N | nativer 1:1-Modus |
@@ -77,7 +78,7 @@ Mit SDL2 (liegt bereits unter `..\libs\SDL2-2.32.10`): `.\build.ps1 -SdlDir ..\l
 | M / L / E | Beispielliste / 60 Aufgaben / leere Liste | I | nächste Übertragung abbrechen |
 | K | Verbindung der Web-App trennen | | |
 
-Konsolenbefehle (im Emulator-Terminal oder über den seriellen Monitor des ESP32): `help`, `emo <name>`, `look <x> <y>`, `blink`, `sleep`, `wake`, `demo`, `fps`, `status`, `reset`, `overlay <off|fps|debug>`, `dash`, `todo`, `music`, `bt`, `device`, `eyes`, `media [play|pause|toggle|next|prev]`; nur am ESP32 zusätzlich `bench` (Render-, Übertragungs- und Speicher-Messung). Groß-/Kleinschreibung ist egal.
+Konsolenbefehle (im Emulator-Terminal oder über den seriellen Monitor des ESP32): `help`, `emo <name>`, `look <x> <y>`, `blink`, `sleep`, `wake`, `demo`, `fps`, `status`, `reset`, `overlay <off|fps|debug>`, `dash`, `todo`, `music`, `bt`, `device`, `eyes`, `media [play|pause|toggle|next|prev]`, `anim <name>` (eine Idle-Animation abspielen, z. B. `anim wiggle`), `ble forget` (Kopplungen löschen); nur am ESP32 zusätzlich `bench` (Render-, Übertragungs- und Speicher-Messung). Groß-/Kleinschreibung ist egal.
 
 ## Tests
 
@@ -90,7 +91,7 @@ Web-App und Interop-Tests gegen den C++-Roboter: `npm test` in `webapp/` (siehe 
 | Kategorie | Inhalt |
 |---|---|
 | `unit` | Protokoll (Framing, CRC, JSON), Sync, Speicher (`DualSlotStore`), Easing, Emotions-Presets, Übergänge, Blick-Mapping, sicherer Bildbereich, Touch-Transformation, Gesten, Zustände, Prioritäten, Konsole, Canvas |
-| `integration` | komplette Abläufe über die echte `App`: Navigation Augen ↔ Liste, Scrollen, Abhaken, Boot, Blinzeln, Taps, Doppeltap, Long-Press, Finger folgen, Swipe, Idle→Schlaf→Wach, Rapid-Taps→Angry, Demo |
+| `integration` | komplette Abläufe über die echte `App`: Navigation Augen ↔ Liste, Scrollen, Abhaken, Boot, Blinzeln, Taps, Doppeltap→Schlaf→Doppeltap→Wach (nie automatisch), Long-Press, Finger folgen, Swipe, Rapid-Taps→Angry, Demo, Verbindungszustände, Albumcover |
 | `rendering` | Pixelprüfungen (runder Zuschnitt, Farbe, Symmetrie, Maße, Formen) und Vergleich mit Referenzbildern in `test/rendering/golden` |
 | `regression` | 30 simulierte Minuten Zufallsbedienung: keine Verletzungen, **0 Heap-Allokationen** in der Hauptschleife, keine Verlangsamung |
 
@@ -116,9 +117,10 @@ src/input/      GestureRecognizer, TouchTransform
 src/system/     App (Hauptschleife), SerialConsole, PerformanceMonitor
 src/screens/    ScreenManager, BaseScreen, EyesScreen, MenuScreen, DashboardScreen, MusicScreen,
                 InfoScreens (Bluetooth, Gerät), TodoScreen (runde To-do-Liste)
-src/media/      Medienmodell, AMS-Parser, simulierte Musikquelle
+src/media/      Medienmodell, AMS-Parser, Albumcover-Speicher (Artwork), simulierte Musikquelle
 src/protocol/   Framing, CRC32, JSON (BLE-Protokoll, Roboterseite)
-src/sync/       RobotLink (Sync-Logik des Roboters; Test-iPhone und virtuelles BLE in src/hardware/desktop/)
+src/sync/       RobotLink (Sync-Logik), ConnectionPresence (Verbindungsanzeige), Advertising
+                (Test-iPhone und virtuelles BLE in src/hardware/desktop/)
 src/todo/       Aufgabenmodell, DualSlotStore (absturzsicheres Speichern)
 src/ui/         Schriften, Painter (Zeichenfunktionen), Theme, TapSwipe
 src/hardware/   desktop/ und esp32/ Plattform-Implementierungen
@@ -132,4 +134,4 @@ test/           Unit-, Integrations-, Render- und Langzeittests
 
 ## Anpassen
 
-Alle Optik- und Verhaltensparameter stehen in [`include/config.h`](include/config.h): Augengröße, Abstand, Farbe, Glow, Blinzel-Intervalle, Animationszeiten, Idle-Verhalten, Schlaf-Timeout, Backlight, Gesten-Schwellen und Touch-Ausrichtung. Die Emotions-Presets stehen in `src/eyes/EmotionSystem.cpp`.
+Alle Optik- und Verhaltensparameter stehen in [`include/config.h`](include/config.h): Augengröße, Abstand, Farbe, Glow, Blinzel-Intervalle, Animationszeiten, Idle-Verhalten, Schlaf-Animation und Doppeltipp-Zeiten (einen Schlaf-Timeout gibt es nicht), Backlight, Gesten-Schwellen und Touch-Ausrichtung. Die Emotions-Presets stehen in `src/eyes/EmotionSystem.cpp`.

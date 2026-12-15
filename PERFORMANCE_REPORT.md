@@ -115,7 +115,40 @@ The 30-minute simulated soak test (`robot_eyes_tests`, regression) covered 97 47
 - The emulator stays on Direct3D 11.
 - Sleep mode runs at 15 FPS on purpose and is not counted as a frame-rate failure.
 
+## 7a. Firmware 0.5.0 – what changed for performance (not yet measured on the board)
+
+0.5.0 is built but **not flashed** (flashing waits for approval). So there are no new board numbers yet. What the
+code does:
+
+- **Cover drawing:**
+  - `Painter::image565` copies the 96 × 96 cover row by row.
+  - Only the 12 px corner rows are blended.
+  - The music screen redraws only when the cover version, the view or the text changes. While a cover is on its way,
+    the loading dots redraw about every 60 ms, like the progress bar while music plays.
+- **Cover transfer:** 18 448 bytes through the existing frame transport, about 102 frames at MTU 185.
+  - The BLE work runs in the NimBLE host task and the event queue, as before.
+  - The render loop never waits for it.
+  - Expected time: 1.5–3 s per cover, depending on the connection interval iOS picks. This is an estimate, not
+    measured yet.
+  - The same album again is served from the cache, so there is no second transfer.
+- **Memory:**
+  - The cover cache takes ≈ 74 KB of PSRAM (4 covers).
+  - The event buffer grew by 672 bytes.
+  - Linker figures for 0.5.0 (`robot_eyes_185c`): static RAM 48 300 bytes (14.7 %), flash 1 023 614 bytes (15.6 %).
+    That is +6 KB RAM and +18 KB flash vs 0.4.0.
+- **Sleep:** renders at the reduced 15 FPS on purpose, and the display stays on.
+- **Idle animations:** four new ones (eye roll, wiggle, daydream, shy smile). They use the same step list, with no
+  allocations and no extra per-frame work.
+- **Desktop soak (0.5.0)**, 30 simulated minutes:
+  - 81 793 frames, 657 actions, 10 × sleep and wake by double tap.
+  - 0 heap allocations in the loop.
+  - Frame cost 126 vs 182 µs (first vs last tenth), measured while six firmware builds ran in parallel on the same
+    PC. The test's no-slowdown check passed. The earlier idle-PC run showed no growth.
+
 ## 8. Still open
+
+- Measure 0.5.0 on the board: FPS on the music screen with a cover, cover transfer time, and double-tap
+  recognition through the CST816.
 
 - A long run (several hours) on the board, with BLE connected and syncs happening.
 - The background save path on the board with a real iPhone. It is covered by desktop tests, and the board boots and

@@ -134,3 +134,18 @@ Alles am 1.85C gemessen (2026-12-14), soweit nicht anders gesagt.
 - **Akku:** Das 1.85C liefert in unserer Firmware keine Akku-Messung. Der Bildschirm „Gerät“ zeigt deshalb „keine Messung“ statt erfundener Werte.
 - **Unverändert:** alle Pins, Display- und Touch-Treiber, Backlight 10 Bit bei 5 kHz, BLE-Rechte-Fix aus 0.3.1.
 
+## 11. Firmware 0.5.0 – hardwarenahe Änderungen (gebaut, am Board noch nicht geflasht)
+
+- **Bluetooth bleibt BLE.** Der ESP32-S3 hat kein Bluetooth Classic; A2DP/AVRCP gibt es nicht und wird nicht vorgetäuscht.
+- **Kopplungen bleiben gespeichert:**
+  - Die Arduino-Core-Bibliotheken sind mit `CONFIG_BT_NIMBLE_NVS_PERSIST=y`, `CONFIG_BT_NIMBLE_MAX_BONDS=3` und `CONFIG_BT_NIMBLE_SM_SC=y` gebaut (geprüft in `framework-arduinoespressif32-libs/esp32s3/sdkconfig`).
+  - Bonds liegen im NVS und überstehen einen Neustart.
+  - `ble forget` löscht sie.
+- **Advertising:**
+  - Eigene Rohdaten (`BLEAdvertisementData::addRaw`): AMS-Solicitation (AD 0x15), Kurzname „Robot“. Service-UUID und „Robot Eyes“ stehen in der Scan-Response.
+  - Intervall 30 ms für 30 s nach Start oder Verbindungsverlust, danach 211,25 ms.
+  - Details: [PAIRING.md](PAIRING.md).
+- **Security Request:** Bei jeder Verbindung startet der Roboter die Verschlüsselung (`startSecurity`). Ein gekoppeltes iPhone nutzt dafür seinen gespeicherten Schlüssel.
+- **Albumcover:** 4 × 96×96 RGB565 im PSRAM (`ArtworkMemory`, ≈ 74 KB). Kein zusätzlicher interner RAM außer +672 Byte Event-Puffer.
+- **Display:** Das Display bleibt im Schlaf an, das Backlight bleibt unverändert ([SLEEP_MODE.md](SLEEP_MODE.md)). Pins und Treiber sind unverändert.
+

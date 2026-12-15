@@ -15,7 +15,7 @@ Implementierungen:
 
 | Element | UUID | Eigenschaften | Sicherheit |
 |---|---|---|---|
-| **Service** „Robot To-Do“ | `3edaad80-ace2-497b-ab8b-9959133dda93` | wird im Advertising gelistet | — |
+| **Service** „Robot To-Do“ | `3edaad80-ace2-497b-ab8b-9959133dda93` | in der Scan-Response gelistet (ab 0.5.0, Abschnitt 15) | — |
 | `INFO` | `3188717f-9b60-47fc-aeea-55e3a8ad9ee1` | Read | offen (Identitätsprüfung vor dem Pairing) |
 | `COMMAND` | `ad110415-eefe-47f6-a7ea-f9c7aaf20107` | Write (with response) | verschlüsselt + authentifiziert¹ |
 | `DATA` | `109d3399-df3a-4cf9-90ae-fd64fe4c5a39` | Write (with response) | verschlüsselt + authentifiziert¹ |
@@ -24,7 +24,7 @@ Implementierungen:
 
 ¹ Gilt bei `kBleRequireSecurity = true` (Standard). Der Zugriff löst auf dem iPhone das systemeigene Pairing aus. Der Roboter zeigt dabei einen 6-stelligen Passkey auf dem Display (IO-Capability *DisplayOnly*, LE Secure Connections, MITM-Schutz, Bonding), der auf dem iPhone eingegeben wird. Bei `false` sind alle Characteristics offen (nur für Entwicklung).
 
-Advertising: Gerätename `Robot Eyes`, 128-Bit-Service-UUID im Advertising-Paket. Die App scannt **nur** nach dieser Service-UUID.
+Advertising: siehe Abschnitt 15. Die App zeigt in der Geräteauswahl nur Geräte mit dieser Service-UUID oder dem Namen „Robot Eyes“; vor jeder Synchronisation prüft sie `INFO` (Abschnitt 13).
 
 ## 2. Characteristic `INFO` (unframed, Read)
 
@@ -131,6 +131,7 @@ Alle Zeitstempel sind **Unix-Millisekunden** (ganzzahlig). Abweichend vom Beispi
 - `hello.frame` (ab Firmware 0.3.0, optional) ist die größte Frame-Größe, die der Roboter auf dieser Verbindung annimmt (ATT-MTU − 3, begrenzt auf 20…244). Web Bluetooth kennt die MTU nicht; die Web-App sendet `hello` daher mit 20-Byte-Frames und nutzt danach `frame`. Fehlt das Feld, bleibt sie bei 20 Byte.
 - `hello.time` stellt die Uhr des Roboters (für „heute fällig“ und `changedAt`). `tzOffsetMin` ist der Offset der lokalen Zeitzone in Minuten östlich von UTC (z. B. 60 für MEZ), optional.
 - `syncId` ist `""` und `revision` 0, solange der Roboter noch keinen Snapshot hat.
+- `hello.caps` (ab Web-App 0.4.0, optional): Liste von Fähigkeiten der App. `["artwork"]` heißt: Die App kann Albumcover liefern (Abschnitt 14). Die Antwort enthält dann `artSize` (Kantenlänge in Pixeln, 96; 0 = Roboter ohne Cover-Unterstützung).
 
 ### 5.3 App → Roboter über `DATA`
 
@@ -151,6 +152,7 @@ Antwort: `{"type":"ack","tx":n,"ok":true,"revision":42}` oder `nack`.
 | `{"type":"ack","tx":n,"ok":true[, "revision":R]}` | Nachricht `n` vollständig empfangen, geprüft, angewendet **und dauerhaft gespeichert** |
 | `{"type":"nack","tx":n,"code":"…"[, "resume":k]}` | abgelehnt, siehe Fehlercodes |
 | `{"type":"changesAvailable","pending":k}` | unaufgefordert: Am Roboter wurden Aufgaben abgehakt oder wieder geöffnet |
+| `{"type":"nowPlaying","key":"…","title":"…","artist":"…","album":"…","simulated":false,"needArt":true,"artSize":96}` | unaufgefordert, nur an Apps mit `caps:["artwork"]`: Was gerade auf dem iPhone läuft (Abschnitt 14). `key:""` = nichts. |
 
 Fehlercodes: `SEQ`, `CRC`, `LENGTH`, `TOO_LARGE`, `TIMEOUT`, `PARSE` (kein gültiges JSON / Pflichtfeld fehlt), `VERSION`, `UNKNOWN_TYPE`, `BASE_MISMATCH` (Delta passt nicht zum Stand des Roboters), `TOO_MANY_TASKS` (> 100), `STORAGE` (Speichern fehlgeschlagen; alter Stand bleibt), `BUSY`.
 
@@ -263,3 +265,43 @@ Fehlerinjektion (`fault`, nur für Tests und die Demo): `{"drop":n}` verwirft di
 - Die Firmware-Umgebungen `robot_eyes_185` / `robot_eyes_185c` verlangen Kopplung mit Passkey (Abschnitt 1). `robot_eyes_185_open` / `robot_eyes_185c_open` lassen sie für die Fehlersuche weg.
 - **Nicht verifiziert:** ob Bluefy den iOS-Kopplungsdialog beim Zugriff auf verschlüsselte Characteristics zuverlässig auslöst. Bluefys Dokumentation sagt dazu nichts. Erst der Test mit dem echten Board und iPhone zeigt das; als Ausweichweg gibt es die `_open`-Umgebungen.
 
+## 14. Albumcover (ab Firmware 0.5.0, Web-App 0.4.0)
+
+Der Roboter kennt über AMS Titel, Interpret und Album, aber kein Cover ([MEDIA_INTEGRATION.md](MEDIA_INTEGRATION.md)). Das Cover liefert die Web-App über diesen Service:
+
+1. Die App meldet sich mit `hello.caps:["artwork"]` an.
+2. Der Roboter sendet `nowPlaying` (über `ACK`) nach dem Hello und bei jedem Titelwechsel. Ein Event, das noch nicht gesendet ist, wird durch das neuere ersetzt.
+3. Ist `needArt` gesetzt, antwortet die App mit **einer** Binärnachricht über `DATA`. Sie läuft durch dasselbe Framing wie JSON (Frames, CRC, `ack`/`nack`, Wiederholung, `resume`).
+
+**Nachricht `RART`** (alle Zahlen Bytes; Pixel little-endian):
+
+| Offset | Länge | Inhalt |
+|---|---|---|
+| 0 | 4 | `RART` (ASCII) |
+| 4 | 1 | Version, 1 |
+| 5 | 1 | Format: 0 = kein Cover, 1 = RGB565 |
+| 6 | 1 | Breite (96), bei Format 0 der Grund: 1 = abgeschaltet, 2 = nicht gefunden, 3 = Fehler |
+| 7 | 1 | Höhe (96), bei Format 0: 0 |
+| 8 | 8 | Cover-Schlüssel, 8 Zeichen Hex klein (wie im `nowPlaying`) |
+| 16 | 96·96·2 = 18 432 | nur bei Format 1: Pixel zeilenweise, RGB565 |
+
+Gesamtgröße 16 bzw. 18 448 Byte. Der Roboter prüft Magic, Version, Format, Größe, Schlüssel und exakte Länge; alles andere wird mit `nack PARSE` abgelehnt, ohne den Cache zu ändern.
+
+Antwort: `{"type":"ack","tx":n,"ok":true,"art":"stored"|"stale"|"none"}`. `stale` heißt: Der Titel hat inzwischen gewechselt, das Cover liegt im Cache (für später), angezeigt wird es nicht.
+
+**Schlüssel:** FNV-1a 32 Bit über UTF-8 `Interpret` + `\n` + (`Album`, oder `Titel`, wenn kein Album), dabei nur A–Z zu Kleinbuchstaben; 0 wird zu 1. Ein Album ergibt also einen Schlüssel für alle Titel. Referenzwerte (in beiden Testsuiten): `("The Beatles","Abbey Road")` → `b59610f7`, `("Sängerin Ä","","Lied Ö")` → `8cbed1cc`.
+
+Regeln:
+- Ein Cover-Transfer ist **keine** To-do-Synchronisation: Er ändert weder Revision noch Anzeige-Status und läuft in der App nur zwischen zwei Synchronisationen.
+- Der Roboter behält die letzten 4 Cover (PSRAM). `needArt` ist `false`, wenn er das Cover (oder ein „kein Cover“) für den Schlüssel schon hat.
+- Ohne Antwort zeigt der Roboter nach 20 s „Kein Cover verfügbar“.
+- Simulierte Titel (`simulated:true`, Emulator) werden nie nachgeschlagen; die App sendet ein erzeugtes Testbild.
+
+## 15. Advertising (ab Firmware 0.5.0)
+
+| Paket | Inhalt |
+|---|---|
+| Advertising (≤ 31 Byte) | Flags `0x06` · Service Solicitation 128 Bit (AD-Typ `0x15`) für Apples AMS `89D3502B-0F36-433A-8EF4-C502AD55F8DC` · Kurzname `Robot` |
+| Scan-Response | 128-Bit-Service-UUID dieses Protokolls (AD-Typ `0x07`) · vollständiger Name `Robot Eyes` |
+
+Die Solicitation ist Apples Weg für AMS-/ANCS-Zubehör; damit soll iOS den Roboter unter Einstellungen → Bluetooth anbieten ([PAIRING.md](PAIRING.md), dort auch, was noch unbestätigt ist). Intervall: 30 ms für 30 s nach dem Start oder einem Verbindungsverlust, danach 211,25 ms. Mit `kBleSolicitAms = false` gilt das alte Layout (UUID und Name im Advertising-Paket). Aufbau und Größe sind in `test/unit/test_connection.cpp` getestet.

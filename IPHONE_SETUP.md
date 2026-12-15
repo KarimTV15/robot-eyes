@@ -26,15 +26,19 @@ Nicht dokumentiert, also **erst mit dem echten Board zu prüfen**:
 1. **Bluefy – Web BLE Browser** aus dem App Store installieren.
 2. In Bluefy die veröffentlichte Adresse öffnen, **https://karimtv15.github.io/robot-eyes/**.
 3. Bluetooth-Zugriff für Bluefy erlauben, wenn iOS fragt (Einstellungen → Datenschutz → Bluetooth → Bluefy).
-4. Tab **Robot** → **Connect robot**. Bluefy zeigt eine Liste; nur Geräte mit dem Robot-To-Do-Dienst erscheinen. „Robot Eyes“ wählen.
+4. Tab **Roboter** → **Roboter verbinden**. Bluefy zeigt eine Liste mit Geräten, die den Robot-To-Do-Dienst oder den Namen „Robot Eyes“ haben. „Robot Eyes“ wählen.
 5. Kopplung: Der Roboter zeigt einen **6-stelligen Code** auf dem Display. iOS fragt nach diesem Code → eingeben. Das passiert nur beim ersten Mal (der Roboter merkt sich das iPhone).
-6. Die App prüft zuerst, ob das Gerät wirklich ein Robot-Eyes-Roboter ist, und synchronisiert dann. „Synced“ erscheint erst, wenn der Roboter den Empfang bestätigt hat.
+6. Die App prüft zuerst, ob das Gerät wirklich ein Robot-Eyes-Roboter ist, und synchronisiert dann. „Synchronisiert“ erscheint erst, wenn der Roboter den Empfang bestätigt hat.
+
+Ab Firmware 0.5.0 kann man den Roboter zusätzlich **einmal in iOS koppeln**: Einstellungen → Bluetooth → „Robot Eyes“. Dann verbindet iOS ihn von selbst, sobald er in Reichweite ist, und die Musik läuft auch ohne geöffnete App. Das ist mit einem echten iPhone noch nicht geprüft; Schritte und Hintergrund stehen in [PAIRING.md](PAIRING.md).
+
+**Albumcover:** Tab **Roboter** → Karte **Musik** → Schalter **Albumcover laden**. Er ist standardmäßig aus, weil die App dann Interpret und Album an Apples öffentliche iTunes-Suche schickt. Aufgaben werden dabei nie gesendet. Das Cover kommt nur an, solange die App geöffnet und verbunden ist ([MEDIA_INTEGRATION.md](MEDIA_INTEGRATION.md)).
 
 Danach synchronisiert die App automatisch:
 
 - sofort nach jeder Änderung (kurz gebündelt),
 - wenn die App wieder in den Vordergrund kommt,
-- nach einem Wiederverbinden (der Roboter wird beim nächsten Öffnen automatisch gesucht; verlangt der Browser dafür eine Berührung, zeigt die App „Reconnect robot“).
+- nach einem Wiederverbinden (der Roboter wird beim nächsten Öffnen automatisch gesucht; verlangt der Browser dafür eine Berührung, zeigt die App „Roboter erneut verbinden“). Bricht die Verbindung ab, zeigt die App kurz „Verbindung verloren“, dann „Erneuter Verbindungsversuch“. Sie versucht es nach 1, 2, 5 und 10 s und danach alle 30 s.
 
 ## Grenzen von iOS (ehrlich)
 

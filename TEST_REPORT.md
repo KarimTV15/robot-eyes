@@ -1,5 +1,42 @@
 # TEST_REPORT
 
+## Firmware 0.5.0 / Web-App 0.4.0 (Schlaf nur per Doppeltipp, einmal koppeln, Albumcover, neue Animationen)
+
+Stand: 2026-12-15 · gleiche Werkzeuge wie unten · **nicht geflasht** (auf dem Board läuft 0.4.0), **kein iPhone-Test**.
+
+### C++ (`build\release\robot_eyes_tests.exe <gruppe>`)
+
+| Gruppe | Ergebnis | neu in 0.5.0 |
+|---|---|---|
+| unit | **88 Tests, 0 Fehler** | Advertising (UUID-Byte-Reihenfolge, AMS-Solicitation passt in 31 Byte, altes Layout), Verbindungszustände (sechs Zustände, Zeiten, bekanntes Telefon nach Neustart, doppelte Ereignisse), Cover-Schlüssel (gleiche Werte wie die Web-App), Cover-Speicher lehnt jede fehlerhafte Nachricht ab, Cache-Verdrängung, alle Idle-Animationen per Name im sicheren Blickbereich, Konsole `anim` / `ble forget` |
+| integration | **61 Tests, 0 Fehler** | Schlafmodus (10 Tests, [SLEEP_MODE.md](SLEEP_MODE.md)); Verbindungsverlust, Neustart, Rückkehr in Reichweite; Cover: ganzer Weg + Cache, Titelwechsel während der Übertragung, Abbruch + Wiederaufnahme nach Reconnect, defekter Frame wird wiederholt, „nicht gefunden“ und alte App ohne Cover, Cover-Übertragung ist keine To-do-Synchronisation |
+| rendering | **12 Tests, 0 Fehler** | neue Referenzbilder: Musik pausiert / lange Namen / nicht verfügbar (ohne Zurück-Pill und Punkte, größere Knöpfe), Offline-Liste zeigt „Verbindung verloren“; neuer Test: Musik ohne Pill, Wischen führt zurück |
+| regression | **1 Test, 0 Fehler** | 30 simulierte Minuten: 81 793 Frames, 657 Aktionen, 10× Schlafen/Aufwachen per Doppeltipp, **0 Heap-Allokationen**; Frame-Kosten 126/182 µs (parallel liefen sechs Firmware-Builds) |
+
+### Web-App (`npm test`, `npx tsc --noEmit`, `npm run build` in `webapp/`)
+
+- **57 Tests in 8 Dateien bestanden, 0 Fehler.** Neu:
+  - `connection.test.ts` (4): sechs Zustände, Backoff-Abstände, keine Doppelverbindung, kein Reconnect nach bewusstem Trennen.
+  - `artwork.test.ts` (9): Schlüssel wie am Roboter, RART-Format, RGB565, Zuschnitt, Katalogsuche nur für den richtigen Interpreten, Opt-in, Cache, Titelwechsel, offline.
+  - Interop: Cover Ende-zu-Ende gegen den C++-Roboter.
+- `tsc` fehlerfrei. Build: JS 294,4 KB (92,4 KB gzip).
+- Sichtprüfung im Browser gegen den Emulator: Die Karte „Musik“ zeigt den simulierten Titel mit Testbild und „SIMULATION“, der Schalter „Albumcover laden“ ist aus. Der Emulator zeigt dasselbe Testbild auf dem Musikbildschirm. Es wurde über die echte Web-App und das echte Protokoll übertragen.
+
+### ESP32-Firmware 0.5.0 (alle Umgebungen, nur Kompilierung)
+
+`pio run -e <umgebung>` (PlatformIO 6.2.0, Arduino-Core 4.0.0), alle **erfolgreich** (Exit-Code 0):
+
+| Umgebung | statischer RAM | Flash |
+|---|---|---|
+| `robot_eyes_185c` | 48 300 B (14,7 %) | 1 023 614 B (15,6 %) |
+| `robot_eyes_185` | 48 300 B (14,7 %) | 1 023 626 B (15,6 %) |
+| `robot_eyes_185c_open` | 48 300 B (14,7 %) | 1 021 870 B (15,6 %) |
+| `robot_eyes_185_open` | 48 300 B (14,7 %) | 1 021 882 B (15,6 %) |
+| `hwtest_185c` | 26 860 B (8,2 %) | 457 639 B (7,0 %) |
+| `hwtest_185` | 26 860 B (8,2 %) | 457 695 B (7,0 %) |
+
+Danach ein inkrementeller Lauf der vier Roboter-Umgebungen: nichts mehr zu kompilieren. Die Images enthalten Version 0.5.0, `ble forget` und die neuen Animationen. Sie liegen als komplette Images (Adresse 0x0) in `flash/` (nicht im Git), mit neuen Prüfsummen. **Nicht geflasht.**
+
 ## Firmware 0.4.0 (Dashboard, Musik, Persönlichkeit, Leistung, Deutsch)
 
 Stand: 2026-12-14 · Windows 11, MSVC 2022, Node 24.24.0, PlatformIO 6.2.0 (Arduino-Core 4.0.0) · Board: Waveshare 1.85C an COM3
