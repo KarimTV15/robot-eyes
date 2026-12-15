@@ -35,7 +35,7 @@ Stand: 2026-12-15 · gleiche Werkzeuge wie unten · **nicht geflasht** (auf dem 
 | `hwtest_185c` | 26 860 B (8,2 %) | 457 639 B (7,0 %) |
 | `hwtest_185` | 26 860 B (8,2 %) | 457 695 B (7,0 %) |
 
-Danach ein inkrementeller Lauf der vier Roboter-Umgebungen: nichts mehr zu kompilieren. Die Images enthalten Version 0.5.0, `ble forget` und die neuen Animationen. Sie liegen als komplette Images (Adresse 0x0) in `flash/` (nicht im Git), mit neuen Prüfsummen. **Nicht geflasht.**
+Danach ein inkrementeller Lauf der vier Roboter-Umgebungen: nichts mehr zu kompilieren. Die Images enthalten Version 0.5.0, `ble forget` und die neuen Animationen. Sie liegen als komplette Images (Adresse 0x0) in `flash/` (nicht im Git), mit neuen Prüfsummen. `robot_eyes_185c` ist am 2026-12-15 auf das Board geflasht (siehe unten).
 
 ## Firmware 0.4.0 (Dashboard, Musik, Persönlichkeit, Leistung, Deutsch)
 
@@ -51,6 +51,24 @@ Alle Ergebnisse stammen aus tatsächlich ausgeführten Befehlen. Was auf dem Boa
 | integration | **44 Tests, 0 Fehler** | Dashboard-Navigation (links/rechts, Kacheln, Zurück-Pill, Rückkehr nach Leerlauf), Musik-Knöpfe senden Befehle, asynchrones Speichern (`sync_async_save_acks_only_after_write`: ACK erst nach dem Schreiben, alte Liste bleibt sichtbar, Fehler → kein ACK, Wiederholung) |
 | rendering | **12 Tests, 0 Fehler** | Referenzbilder Übersicht, Bluetooth, Gerät, Musik (pausiert, lange Namen, nicht verfügbar); Augen-Referenzbilder unverändert |
 | regression | **1 Test, 0 Fehler** | 30 simulierte Minuten: 97 477 Frames, 512 Aktionen (157 Wischgesten inkl. Dashboard-Rundgang), 8× Schlaf/Wach, **0 Heap-Allokationen** in der Hauptschleife, Frame-Kosten erstes/letztes Zehntel 110,8/90,6 µs (parallel liefen Firmware-Builds) |
+
+### Auf dem Board: Firmware 0.5.0 (1.85C, COM3, 2026-12-15)
+
+Geflasht mit `pio run -e robot_eyes_185c -t upload --upload-port COM3` (1 043 280 Bytes, Hash geprüft). Danach über die serielle Konsole getestet:
+
+| Prüfung | Ergebnis |
+|---|---|
+| iPhone nach dem Neustart | **von selbst wieder verbunden**: `phone: connected ("Verbunden") | paired phone known: yes | connects 1 losses 0`, ATT MTU 247 |
+| Aufgaben nach dem Flashen | 2 Aufgaben, Revision 9 – Speicher überlebt das Flashen |
+| AMS (Musik) | `source=ready`, Player „Musik“; es lief nichts, daher kein Titel und kein Cover |
+| FPS Augen | 59,0–59,6; Frame 16,9 ms, Rendern 12,1 ms, Übertragung 4,1 ms |
+| Menüs (Übersicht, Musik, Aufgaben, Bluetooth, Gerät) | 58,7–60 FPS; nur bei Änderung neu gezeichnet; Bildschirmwechsel einmal bis 38,8 ms |
+| `anim wiggle/eyeroll/daydream/shy` | alle `OK` |
+| `sleep` | Zustand SLEEPING, 15 FPS, Hintergrundlicht bleibt 85 %, BLE bleibt verbunden; `anim` wird im Schlaf abgelehnt |
+| `wake` | zurück zu AWAKE, Übergang läuft, wieder ~59 FPS |
+| 4 min ohne Berührung | **kein Schlaf** (IDLE/AWAKE), Heap konstant 131 216 Bytes, PSRAM konstant 7 895 212 Bytes frei, FPS-Schnitt 57,7, BLE ohne Abbruch |
+
+Nicht am Board geprüft: Doppeltipp und Wischen mit dem Finger (braucht einen Menschen am Display), Albumcover mit echter Musik und Bluefy, Erst-Kopplung eines neuen iPhones, Langzeitlauf über Stunden.
 
 ### Web-App (`npm test`, `npm run build` in `webapp/`)
 

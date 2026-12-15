@@ -1,13 +1,13 @@
 # PROJECT_STATE — Robot Eyes + Robot Tasks
 
-Stand: 2026-12-15 · Firmware **0.5.0** (gebaut, **nicht geflasht**: Flashen nur nach Freigabe) · Web-App 0.4.0 · Protokoll v1 (abwärtskompatibel erweitert) · Board: **Waveshare ESP32-S3 1.85C** an COM3, darauf läuft noch 0.4.0
+Stand: 2026-12-15 · Firmware **0.5.0** (am 2026-12-15 auf das Board geflasht und über die Konsole getestet) · Web-App 0.4.0 · Protokoll v1 (abwärtskompatibel erweitert) · Board: **Waveshare ESP32-S3 1.85C** an COM3, darauf läuft 0.5.0
 
 ## Neu in 0.5.0
 
 | Bereich | Status |
 |---|---|
-| Schlaf **nur per Doppeltipp**, nie automatisch; Display bleibt an, BLE läuft weiter ([SLEEP_MODE.md](SLEEP_MODE.md)) | ✅ umgesetzt, 10 eigene Tests + Soak-Prüfung; am Board ungetestet |
-| Einmal koppeln: AMS-Solicitation im Advertising (Roboter in iOS-Einstellungen → Bluetooth), Bonds bleiben gespeichert, Security Request bei jeder Verbindung, schnelles/langsames Advertising ([PAIRING.md](PAIRING.md)) | ✅ umgesetzt und getestet (Layout, Zustände); ❌ **mit iPhone ungetestet** |
+| Schlaf **nur per Doppeltipp**, nie automatisch; Display bleibt an, BLE läuft weiter ([SLEEP_MODE.md](SLEEP_MODE.md)) | ✅ umgesetzt, 10 eigene Tests + Soak-Prüfung; am Board: `sleep`/`wake` per Konsole OK (Hintergrundlicht bleibt 85 %, BLE bleibt verbunden, 15 FPS), 4 min ohne Berührung → kein Schlaf; Doppeltipp per Finger noch ungetestet |
+| Einmal koppeln: AMS-Solicitation im Advertising (Roboter in iOS-Einstellungen → Bluetooth), Bonds bleiben gespeichert, Security Request bei jeder Verbindung, schnelles/langsames Advertising ([PAIRING.md](PAIRING.md)) | ✅ umgesetzt und getestet (Layout, Zustände); am Board: das schon gekoppelte iPhone hat sich nach dem Flash-Neustart **von selbst wieder verbunden** (`paired phone known: yes`, `connects 1 losses 0`); Erst-Kopplung und Eintrag in Einstellungen mit 0.5.0 nicht neu geprüft |
 | Sechs Verbindungszustände (Nicht verbunden … Erneuter Verbindungsversuch) am Roboter und in der Web-App, Backoff ohne Doppelverbindungen | ✅ C++- und Web-Tests |
 | Echte Albumcover: Roboter meldet den Titel, die Web-App sucht das Cover (opt-in, iTunes-Suche), sendet 96×96 RGB565 mit CRC/ACK/Retry; Cache am Roboter (4) und in der App (40) | ✅ C++-, Web- und Interop-Tests, Ende-zu-Ende im Emulator mit der echten Web-App; Bluefy/iPhone ungetestet |
 | Musikplayer: Zurück-Pill und Punkte entfernt, größere Bedienelemente (Wunsch), Zurück per Wischen | ✅ Referenzbilder aktualisiert |
@@ -71,7 +71,7 @@ Augen ⇄ (Wischen links/rechts) ⇄ Übersicht ─┬─ Musik      ← IMediaS
 2. **Sichtprüfung am Display:** Farben und Ausrichtung der neuen Bildschirme, Lesbarkeit, Touch-Treffer der Kacheln und Knöpfe.
 3. **Langzeitlauf am Board** (mehrere Stunden mit BLE und Syncs).
 4. **Web-App veröffentlichen:** neue deutsche Version per Push auf GitHub Pages, nur nach Freigabe.
-5. **Firmware 0.5.0 flashen:** nur nach Freigabe. Auf dem Board läuft 0.4.0.
+5. ~~Firmware 0.5.0 flashen~~ erledigt am 2026-12-15 (Messwerte in [TEST_REPORT.md](TEST_REPORT.md)).
 6. **Am Board messen (nach dem Flashen):**
    - FPS mit Cover auf dem Musikbildschirm.
    - Dauer einer Cover-Übertragung (geschätzt 1,5–3 s; noch nicht gemessen).

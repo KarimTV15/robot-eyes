@@ -115,10 +115,21 @@ The 30-minute simulated soak test (`robot_eyes_tests`, regression) covered 97 47
 - The emulator stays on Direct3D 11.
 - Sleep mode runs at 15 FPS on purpose and is not counted as a frame-rate failure.
 
-## 7a. Firmware 0.5.0 – what changed for performance (not yet measured on the board)
+## 7a. Firmware 0.5.0 – performance
 
-0.5.0 is built but **not flashed** (flashing waits for approval). So there are no new board numbers yet. What the
-code does:
+**Measured on the board (1.85C, 2026-12-15, serial console):**
+
+| Scenario | Result |
+|---|---|
+| Eyes, awake | 59.0–59.6 FPS; frame 16.9 ms = render 12.1 ms + present 4.1 ms |
+| Dashboard screens (overview, music without a track, tasks, Bluetooth, device) | 58.7–60 FPS, redraw only on change; one screen switch costs up to 38.8 ms once |
+| Sleep (`sleep`) | 15 FPS on purpose, backlight stays at 85 %, BLE stays connected |
+| 4 min idle soak, iPhone connected | average 57.7 FPS, heap 131 216 bytes free at start and end, PSRAM unchanged, no automatic sleep |
+
+Not measured yet: the music screen with a real cover, and the time of a cover transfer (needs music playing and
+Bluefy with covers switched on).
+
+What the code does:
 
 - **Cover drawing:**
   - `Painter::image565` copies the 96 × 96 cover row by row.
@@ -147,8 +158,8 @@ code does:
 
 ## 8. Still open
 
-- Measure 0.5.0 on the board: FPS on the music screen with a cover, cover transfer time, and double-tap
-  recognition through the CST816.
+- Measure on the board: FPS on the music screen with a cover, cover transfer time, and double-tap
+  recognition through the CST816 (needs a finger on the display).
 
 - A long run (several hours) on the board, with BLE connected and syncs happening.
 - The background save path on the board with a real iPhone. It is covered by desktop tests, and the board boots and
