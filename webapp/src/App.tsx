@@ -3,6 +3,7 @@ import type { TaskRepository } from './db/repository';
 import { counts, type Task, type TaskInput } from './model/task';
 import type { SyncEngine } from './sync/engine';
 import type { ConnectionManager } from './sync/connection';
+import type { CoverController } from './media/coverSync';
 import { useConnection, useSyncStatus, useTasks } from './ui/hooks';
 import { TasksScreen } from './ui/TasksScreen';
 import { TaskEditor } from './ui/TaskEditor';
@@ -17,9 +18,11 @@ export interface Services {
   repo: TaskRepository;
   engine: SyncEngine;
   manager: ConnectionManager;
+  /** Album covers for the robot (optional; tests run without). */
+  covers?: CoverController;
 }
 
-export function App({ repo, engine, manager }: Services) {
+export function App({ repo, engine, manager, covers }: Services) {
   const { tasks, loaded, error } = useTasks(repo);
   const sync = useSyncStatus(engine);
   const conn = useConnection(manager);
@@ -66,7 +69,7 @@ export function App({ repo, engine, manager }: Services) {
           onShowRobot={() => setTab('robot')}
         />
       )}
-      {tab === 'robot' && <RobotScreen sync={sync} conn={conn} manager={manager} engine={engine} />}
+      {tab === 'robot' && <RobotScreen sync={sync} conn={conn} manager={manager} engine={engine} covers={covers} />}
       {tab === 'settings' && <SettingsScreen repo={repo} manager={manager} completedCount={c.completed} onToast={(text) => setToast({ text })} />}
 
       {editing && (

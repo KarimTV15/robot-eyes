@@ -4,6 +4,10 @@
 import { DEVICE_NAME, UUIDS } from '../protocol/generated';
 import { TransportError, type Availability, type Connector, type RobotSession } from './types';
 
+/** Full robot name (scan response). Browsers merge the scan response into
+ *  what they filter on; unrelated devices named just "Robot…" do not match. */
+const ROBOT_NAME_PREFIX = DEVICE_NAME;
+
 /** Serializes GATT operations: most implementations allow only one at a time. */
 class GattQueue {
   private tail: Promise<unknown> = Promise.resolve();
@@ -176,8 +180,15 @@ export class WebBluetoothConnector implements Connector {
   async pickAndConnect(): Promise<RobotSession> {
     let device: BluetoothDevice;
     try {
-      // Only robots advertising our service are offered - never arbitrary devices.
-      device = await navigator.bluetooth.requestDevice({ filters: [{ services: [UUIDS.service] }] });
+      // Only robots are offered - never arbitrary devices. Firmware 0.5 puts
+      // the service UUID into the scan response (the advertisement carries
+      // the AMS solicitation for iOS Settings), so the robot's name is a
+      // second filter; openSession() then requires our service and refuses
+      // anything else.
+      device = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [UUIDS.service] }, { namePrefix: ROBOT_NAME_PREFIX }],
+        optionalServices: [UUIDS.service],
+      });
     } catch (e) {
       throw mapError(e, 'Roboter auswählen');
     }

@@ -385,6 +385,13 @@ void BehaviorController::commandWake(uint32_t now) {
   applyToEngine();
 }
 
+bool BehaviorController::commandAnim(IdleBehavior::Action a, uint32_t now) {
+  if (!awakeFamily()) return false;  // sleep has priority; only a double tap wakes
+  lastInteractionMs_ = now;
+  idle_.play(a, now, arb_);
+  return true;
+}
+
 void BehaviorController::commandDemo(uint32_t now) {
   if (state_ == BehaviorState::Sleeping || state_ == BehaviorState::EnteringSleep) commandWake(now);
   lastInteractionMs_ = now;

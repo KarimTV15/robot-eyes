@@ -25,12 +25,16 @@ const float kBaseWeights[static_cast<int>(IdleBehavior::Action::Count)] = {
     8.0f,   // LookAtUser
     3.0f,   // PlayfulWink
     2.0f,   // SurpriseWiden
+    2.5f,   // EyeRoll
+    3.0f,   // ExcitedWiggle
+    4.0f,   // Daydream
+    3.0f,   // ShySmile
 };
 
 // Minimum time between two uses of the same action (0 = only the
 // no-immediate-repeat rule).
 const uint32_t kCooldownMs[static_cast<int>(IdleBehavior::Action::Count)] = {
-    0, 0, 6000, 12000, 8000, 15000, 12000, 20000, 30000, 10000, 25000, 30000,
+    0, 0, 6000, 12000, 8000, 15000, 12000, 20000, 30000, 10000, 25000, 30000, 40000, 25000, 20000, 25000,
 };
 
 }  // namespace
@@ -49,9 +53,35 @@ const char* IdleBehavior::actionName(Action a) {
     case Action::LookAtUser: return "user";
     case Action::PlayfulWink: return "wink";
     case Action::SurpriseWiden: return "widen";
+    case Action::EyeRoll: return "eyeroll";
+    case Action::ExcitedWiggle: return "wiggle";
+    case Action::Daydream: return "daydream";
+    case Action::ShySmile: return "shy";
     case Action::Count: break;
   }
   return "none";
+}
+
+bool IdleBehavior::actionFromName(const char* name, Action& out) {
+  if (!name) return false;
+  for (int i = 0; i < static_cast<int>(Action::Count); ++i) {
+    const char* n = actionName(static_cast<Action>(i));
+    const char* a = name;
+    const char* b = n;
+    while (*a && *b && ((*a | 0x20) == *b)) ++a, ++b;
+    if (!*a && !*b) {
+      out = static_cast<Action>(i);
+      return true;
+    }
+  }
+  return false;
+}
+
+void IdleBehavior::play(Action a, uint32_t now, PriorityArbiter& arb) {
+  if (a == Action::Count) return;
+  uint32_t busy = 0;
+  perform(a, now, arb, busy);
+  if (running_) nextActionMs_ = now + busy + cfg::kIdleActionGapMinMs;
 }
 
 void IdleBehavior::start(uint32_t now) {
@@ -239,6 +269,52 @@ void IdleBehavior::perform(Action a, uint32_t now, PriorityArbiter& arb, uint32_
       addGaze(0, 700, 0.0f, -0.1f, 0.05f);
       busyMs = 900;
       break;
+    case Action::EyeRoll: {
+      // Up and around in one smooth sweep, lids a little heavy, then a blink.
+      const float s = rng_.chance(0.5f) ? 1.0f : -1.0f;
+      addFeel(0, 1700, Emotion::Tired, 0.35f);
+      addGaze(0, 260, -0.7f * s, -0.45f, 0.07f);
+      addGaze(180, 260, -0.2f * s, -0.9f, 0.07f);
+      addGaze(360, 260, 0.45f * s, -0.8f, 0.07f);
+      addGaze(540, 300, 0.8f * s, -0.3f, 0.07f);
+      addGaze(800, 700, 0.0f, 0.0f, 0.1f);
+      addBlink(1150);
+      busyMs = 1700;
+      break;
+    }
+    case Action::ExcitedWiggle: {
+      // ^^ and a quick little dance: left, right, left, right, settle.
+      addFeel(0, 1500, Emotion::Happy, 1.0f);
+      const float amp = rng_.range(0.22f, 0.32f);
+      addGaze(40, 140, -amp, -0.08f, 0.035f);
+      addGaze(180, 140, amp, -0.08f, 0.035f);
+      addGaze(320, 140, -amp * 0.8f, -0.05f, 0.035f);
+      addGaze(460, 140, amp * 0.6f, -0.03f, 0.035f);
+      addGaze(600, 800, 0.0f, 0.0f, 0.06f);
+      busyMs = 1500;
+      break;
+    }
+    case Action::Daydream: {
+      // Slow drift up into the distance, a long still moment, then "oh!".
+      const float x = rng_.range(0.35f, 0.65f) * (rng_.chance(0.5f) ? 1.0f : -1.0f);
+      addGaze(0, 2500, x, -0.75f, 0.5f);
+      addFeel(200, 2300, Emotion::Neutral, 1.0f);
+      addBlink(1600);
+      addFeel(2400, 500, Emotion::Surprised, 0.45f);
+      addGaze(2400, 600, 0.0f, -0.05f, 0.06f);
+      busyMs = 3000;
+      break;
+    }
+    case Action::ShySmile: {
+      // Looks away and down, then back at you with a soft smile.
+      const float s = rng_.chance(0.5f) ? 1.0f : -1.0f;
+      addGaze(0, 900, 0.6f * s, 0.55f, 0.15f);
+      addFeel(0, 900, Emotion::Happy, 0.45f);
+      addGaze(900, 1000, 0.0f, -0.05f, 0.08f);
+      addFeel(900, 1000, Emotion::Happy, 0.9f);
+      busyMs = 1900;
+      break;
+    }
     case Action::Count: break;
   }
   runSteps(now, arb);  // the first steps start right away

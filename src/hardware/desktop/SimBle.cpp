@@ -1,8 +1,9 @@
-#include "SimBle.h"
+﻿#include "SimBle.h"
 
 #include <cstdio>
 #include <cstring>
 
+#include "../../common/Types.h"
 #include "../../protocol/Json.h"
 
 namespace re {
@@ -105,6 +106,7 @@ const char* phoneSyncStateName(PhoneSyncState s) {
     case PhoneSyncState::AwaitChanges: return "changes";
     case PhoneSyncState::AwaitChangesAck: return "changes-ack";
     case PhoneSyncState::AwaitDataAck: return "data-ack";
+    case PhoneSyncState::AwaitArtAck: return "art-ack";
     case PhoneSyncState::Idle: return "idle";
     case PhoneSyncState::Error: return "error";
   }
@@ -345,8 +347,9 @@ void SimPhone::startSync(uint32_t nowMs) {
       .kv("v", static_cast<int64_t>(proto::kProtocolVersion))
       .kv("time", unixNow(nowMs))
       .kv("tzOffsetMin", static_cast<int64_t>(kTzOffsetMin))
-      .kv("clientId", clientId_)
-      .endObject();
+      .kv("clientId", clientId_);
+  if (coverMode_ != SimCoverMode::Off) w.key("caps").beginArray().str("artwork").endArray();
+  w.endObject();
   dirty_ = false;
   changesWanted_ = false;
   state_ = PhoneSyncState::AwaitHello;
@@ -491,6 +494,16 @@ void SimPhone::onMessage(const char* json, size_t len, uint32_t nowMs) {
   JsonView type;
   if (!root.valid() || !root.get("type", type)) return;
 
+  if (type.equals("nowPlaying")) {
+    char key[12] = {};
+    bool need = false;
+    root.getString("key", key, sizeof(key));
+    root.getBool("needArt", need);
+    uint32_t k = 0;
+    npKey_ = parseArtworkKey(key, std::strlen(key), k) ? k : 0;
+    coverWanted_ = need && coverMode_ != SimCoverMode::Off ? npKey_ : 0;
+    return;
+  }
   if (type.equals("changesAvailable")) {
     if (state_ == PhoneSyncState::Idle) {
       JsonWriter w(msg_, sizeof(msg_));
@@ -575,6 +588,16 @@ void SimPhone::onMessage(const char* json, size_t len, uint32_t nowMs) {
         return;
       }
       break;
+    case PhoneSyncState::AwaitArtAck:
+      if (type.equals("ack")) {
+        char art[12] = {};
+        root.getString("art", art, sizeof(art));
+        ++stats_.coversSent;
+        if (std::strcmp(art, "stale") == 0) ++stats_.coversStale;
+        state_ = PhoneSyncState::Idle;
+        return;
+      }
+      break;
     case PhoneSyncState::AwaitDataAck:
       if (type.equals("ack")) {
         int64_t rev = 0;
@@ -626,7 +649,8 @@ void SimPhone::update(uint32_t nowMs) {
   }
   // Reply timeout -> resend the whole message (same tx; duplicates are safe).
   const bool waiting = state_ == PhoneSyncState::AwaitHello || state_ == PhoneSyncState::AwaitChanges ||
-                       state_ == PhoneSyncState::AwaitChangesAck || state_ == PhoneSyncState::AwaitDataAck;
+                       state_ == PhoneSyncState::AwaitChangesAck || state_ == PhoneSyncState::AwaitDataAck ||
+                       state_ == PhoneSyncState::AwaitArtAck;
   if (waiting && !(sending_ && enc_.active()) && nowMs - awaitSinceMs_ > kReplyTimeoutMs) {
     if (attempts_ >= kMaxAttempts) {
       fail("timeout", nowMs);
@@ -647,8 +671,53 @@ void SimPhone::update(uint32_t nowMs) {
       w.beginObject().kv("type", "getChanges").endObject();
       state_ = PhoneSyncState::AwaitChanges;
       sendCommand(msg_, w.length(), nowMs);
+    } else if (coverWanted_ != 0) {
+      sendCover(nowMs);  // to-do sync first, then the cover
     }
   }
+}
+
+uint16_t SimPhone::testPixel(uint32_t key, int x, int y) {
+  // Two-colour diagonal gradient from the key plus a light frame and a
+  // checker block: obviously a test pattern, never mistaken for a cover.
+  const uint8_t r0 = static_cast<uint8_t>(key), g0 = static_cast<uint8_t>(key >> 8), b0 = static_cast<uint8_t>(key >> 16);
+  const int n = proto::kArtSize;
+  if (x < 3 || y < 3 || x >= n - 3 || y >= n - 3) return packRGB565(230, 230, 230);
+  if (x >= n / 2 - 12 && x < n / 2 + 12 && y >= n / 2 - 12 && y < n / 2 + 12)
+    return ((x / 6 + y / 6) & 1) ? packRGB565(255, 255, 255) : packRGB565(20, 20, 20);
+  const int t = (x + y) * 255 / (2 * n);
+  return packRGB565(static_cast<uint8_t>((r0 * (255 - t) + 40 * t) / 255), static_cast<uint8_t>((g0 * (255 - t) + 120 * t) / 255),
+                    static_cast<uint8_t>((b0 * (255 - t) + 230 * t) / 255));
+}
+
+void SimPhone::sendCover(uint32_t nowMs) {
+  const uint32_t key = coverWanted_;
+  coverWanted_ = 0;
+  auto* m = reinterpret_cast<uint8_t*>(msg_);
+  std::memcpy(m, proto::kArtMagic, 4);
+  m[4] = proto::kArtVersion;
+  char keyText[9];
+  artworkKeyText(key, keyText);
+  std::memcpy(m + 8, keyText, proto::kArtKeyLength);
+  size_t len = proto::kArtHeaderSize;
+  if (coverMode_ == SimCoverMode::NotFound) {
+    m[5] = proto::kArtFormatNone;
+    m[6] = proto::kArtReasonNotFound;
+    m[7] = 0;
+  } else {
+    m[5] = proto::kArtFormatRgb565;
+    m[6] = m[7] = static_cast<uint8_t>(proto::kArtSize);
+    uint8_t* p = m + proto::kArtHeaderSize;
+    for (int y = 0; y < proto::kArtSize; ++y)
+      for (int x = 0; x < proto::kArtSize; ++x) {
+        const uint16_t c = testPixel(key, x, y);
+        *p++ = static_cast<uint8_t>(c);
+        *p++ = static_cast<uint8_t>(c >> 8);
+      }
+    len += static_cast<size_t>(kArtPixels) * 2;
+  }
+  state_ = PhoneSyncState::AwaitArtAck;
+  sendData(msg_, len, nowMs);
 }
 
 }  // namespace re

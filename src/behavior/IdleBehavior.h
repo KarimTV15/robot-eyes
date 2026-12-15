@@ -25,6 +25,10 @@ class IdleBehavior {
     LookAtUser,     // looks straight out, eyes a little wider
     PlayfulWink,
     SurpriseWiden,  // quick widen, short hold, back
+    EyeRoll,        // playful "oh well": up and around, a little tired
+    ExcitedWiggle,  // happy, quick little side-to-side dance
+    Daydream,       // looks up into the distance, then snaps back
+    ShySmile,       // glances down to the side, then a happy look at you
     Count
   };
 
@@ -38,6 +42,10 @@ class IdleBehavior {
   Action lastAction() const { return history_[0]; }
   uint32_t actionCount() const { return actionCount_; }
   static const char* actionName(Action a);
+  // Looks an action up by its name ("wiggle", "eyeroll", ...). Developer command.
+  static bool actionFromName(const char* name, Action& out);
+  // Plays one action now (developer command 'anim'); the idle timer continues after it.
+  void play(Action a, uint32_t now, PriorityArbiter& arb);
 
  private:
   // One step of a multi-step idle animation, relative to its start.
@@ -50,7 +58,7 @@ class IdleBehavior {
     Emotion emotion = Emotion::Neutral;
     float intensity = 1.0f;
   };
-  static constexpr int kMaxSteps = 8;
+  static constexpr int kMaxSteps = 10;
 
   Action pickAction(uint32_t now);
   void addGaze(uint16_t at, uint16_t hold, float gx, float gy, float smooth = 0.0f);

@@ -35,5 +35,18 @@
     "syncDebounceMs": 400,
     "errorRetryMs": 3000
   },
+  "artwork": {
+    "$comment": "Album cover (BLE_PROTOCOL.md section 14). The robot sends a nowPlaying event on the ACK channel; the app answers on the DATA channel with one binary message: magic 'RART', version, format, width, height, 8-char key, then width*height RGB565 pixels (little endian). Format 0 = no cover (reason in the width byte).",
+    "magic": "RART",
+    "version": 1,
+    "headerSize": 16,
+    "size": 96,
+    "formatNone": 0,
+    "formatRgb565": 1,
+    "reasonDisabled": 1,
+    "reasonNotFound": 2,
+    "reasonError": 3,
+    "keyLength": 8
+  },
   "nackCodes": ["SEQ", "CRC", "LENGTH", "TOO_LARGE", "TIMEOUT", "PARSE", "VERSION", "UNKNOWN_TYPE", "BASE_MISMATCH", "TOO_MANY_TASKS", "STORAGE", "BUSY"]
 }

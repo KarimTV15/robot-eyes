@@ -100,9 +100,19 @@ void DashboardScreen::tileStatus(ui::Section s, uint32_t now, char* out, size_t 
       break;
     }
     case ui::Section::Bluetooth: {
-      const bool on = c.link && c.link->connected();
-      std::snprintf(out, cap, "%s", on ? "Verbunden" : "Getrennt");
-      if (on) color = ui::colOk();
+      // Short forms of the six connection states (the tile is ~104 px wide).
+      const PresencePhase pp = c.link ? c.link->presence().phase() : PresencePhase::NotConnected;
+      switch (pp) {
+        case PresencePhase::Connected:
+        case PresencePhase::Syncing:
+          std::snprintf(out, cap, "Verbunden");
+          color = ui::colOk();
+          break;
+        case PresencePhase::Connecting: std::snprintf(out, cap, "Verbinde \xE2\x80\xA6"); color = ui::colEye(); break;
+        case PresencePhase::Lost: std::snprintf(out, cap, "Verloren"); color = ui::colHigh(); break;
+        case PresencePhase::Reconnecting: std::snprintf(out, cap, "Wartet \xE2\x80\xA6"); break;
+        case PresencePhase::NotConnected: std::snprintf(out, cap, "Getrennt"); break;
+      }
       break;
     }
     case ui::Section::Device:

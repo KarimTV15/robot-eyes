@@ -518,7 +518,18 @@ void WsBridge::handleFault(const char* json, size_t len, uint32_t nowMs) {
         .kv("syncId", s.hasSnapshot ? s.syncId : "")
         .kv("pending", static_cast<int64_t>(s.pendingCount))
         .kv("indicator", syncIndicatorName(robot_.indicator()))
-        .key("tasks")
+        .kv("presence", presenceName(robot_.presence().phase()));
+    if (const ArtworkStore* art = robot_.artwork()) {
+      char key[9];
+      artworkKeyText(art->currentKey(), key);
+      const uint16_t* px = art->currentPixels();
+      w.kv("coverView", artViewName(art->view(nowMs)))
+          .kv("coverKey", art->currentKey() ? key : "")
+          .kv("coversReceived", static_cast<int64_t>(art->received()))
+          // first pixel (RGB565) so tests can check what arrived
+          .kv("coverPixel0", static_cast<int64_t>(px ? px[0] : -1));
+    }
+    w.key("tasks")
         .beginArray();
     for (int i = 0; i < s.count; ++i) {
       const TodoTask& t = s.tasks[i];

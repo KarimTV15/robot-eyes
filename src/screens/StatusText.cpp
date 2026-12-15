@@ -24,30 +24,44 @@ SyncStatus syncStatus(const RobotLink* link, uint32_t nowMs) {
     return r;
   }
   const TodoState& s = link->state();
+  const float ph = static_cast<float>(nowMs % 900) / 900.0f;
+  const uint8_t pulse = static_cast<uint8_t>(110.0f + 145.0f * (0.5f + 0.5f * std::cos(ph * 6.2831853f)));
+  const PresencePhase pp = link->presence().phase();
   switch (link->indicator()) {
     case SyncIndicator::Offline:
-      if (s.pendingCount > 0)
+      if (pp == PresencePhase::Lost) {
+        std::snprintf(r.text, sizeof(r.text), "%s", presenceLabel(pp));
+        r.dot = ui::colHigh();
+      } else if (pp == PresencePhase::Reconnecting) {
+        std::snprintf(r.text, sizeof(r.text), "%s", presenceLabel(pp));
+        r.pulsing = true;
+        r.dotAlpha = pulse;
+      } else if (s.pendingCount > 0) {
         std::snprintf(r.text, sizeof(r.text), "Offline \xC2\xB7 %d ausstehend", s.pendingCount);
-      else
-        std::snprintf(r.text, sizeof(r.text), "Nicht verbunden");
+      } else {
+        std::snprintf(r.text, sizeof(r.text), "%s", presenceLabel(PresencePhase::NotConnected));
+      }
       break;
     case SyncIndicator::Connected:
-      std::snprintf(r.text, sizeof(r.text), "Verbunden");
+      std::snprintf(r.text, sizeof(r.text), "%s", presenceLabel(pp == PresencePhase::Connecting ? pp : PresencePhase::Connected));
       r.dot = ui::colEye();
       r.active = true;
+      if (pp == PresencePhase::Connecting) {
+        r.pulsing = true;
+        r.dotAlpha = pulse;
+      }
       break;
     case SyncIndicator::Syncing: {
-      std::snprintf(r.text, sizeof(r.text), "Synchronisiere \xE2\x80\xA6");
+      std::snprintf(r.text, sizeof(r.text), "%s", presenceLabel(PresencePhase::Syncing));
       r.dot = ui::colEye();
       r.active = true;
       r.pulsing = true;
-      const float ph = static_cast<float>(nowMs % 900) / 900.0f;
-      r.dotAlpha = static_cast<uint8_t>(110.0f + 145.0f * (0.5f + 0.5f * std::cos(ph * 6.2831853f)));
+      r.dotAlpha = pulse;
       break;
     }
     case SyncIndicator::Synced:
       if (s.pendingCount > 0) {
-        std::snprintf(r.text, sizeof(r.text), "Synchronisiere \xE2\x80\xA6");
+        std::snprintf(r.text, sizeof(r.text), "%s", presenceLabel(PresencePhase::Syncing));
         r.dot = ui::colEye();
         r.active = true;
       } else {

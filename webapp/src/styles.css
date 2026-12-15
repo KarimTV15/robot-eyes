@@ -991,3 +991,91 @@ details.advanced summary {
     transition: none !important;
   }
 }
+
+/* ---- Music card (cover for the robot) ---- */
+.now-playing {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.now-playing .cover {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card-2, rgb(255 255 255 / 0.06));
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  font-size: 26px;
+}
+.now-playing .cover img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  image-rendering: auto;
+}
+.np-text {
+  min-width: 0;
+}
+.np-title {
+  font-weight: 700;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.np-artist {
+  color: var(--text-2);
+  font-size: 14px;
+  margin-top: 2px;
+}
+.np-state {
+  color: var(--text-3);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.switch-row small {
+  display: block;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-top: 3px;
+}
+.switch-row input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  background: rgb(255 255 255 / 0.16);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.switch-row input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.switch-row input[type='checkbox']:checked {
+  background: var(--accent);
+}
+.switch-row input[type='checkbox']:checked::after {
+  transform: translateX(20px);
+}

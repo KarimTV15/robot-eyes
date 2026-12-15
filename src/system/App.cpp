@@ -181,7 +181,16 @@ bool App::tick() {
   BaseScreen* screen = screens_.active();
   if (!screen) return false;
   const uint32_t now = p_.clock->millis();
-  if (link_) link_->update(now);
+  if (link_) {
+    // Track changes -> nowPlaying event (the phone app sends the cover).
+    if (menuCtx_.media && menuCtx_.media->version() != lastMediaVersion_) {
+      lastMediaVersion_ = menuCtx_.media->version();
+      MediaState ms;
+      menuCtx_.media->snapshot(ms);
+      link_->setNowPlaying(ms, now);
+    }
+    link_->update(now);
+  }
 
   if (firstFrame_ || now - lastTouchPollMs_ >= cfg::kTouchPollIntervalMs) {
     lastTouchPollMs_ = now;
@@ -408,6 +417,12 @@ void App::executeLine(const char* line) {
       printTasks();
       return;
     case CommandType::Ble:
+      if (cmd.index == 1) {  // ble forget
+        if (!p_.forgetBonds) p_.out->write("ERR no stored Bluetooth pairings on this platform\n");
+        else if (p_.forgetBonds()) p_.out->write("OK all pairings deleted - pair the iPhone again (and remove 'Robot Eyes' there)\n");
+        else p_.out->write("ERR deleting the pairings failed\n");
+        return;
+      }
       printBle();
       return;
     case CommandType::Toggle: {
@@ -515,6 +530,15 @@ void App::runMediaCommand(const Command& cmd) {
                 static_cast<double>(s.elapsedAt(now)), static_cast<double>(s.durationSec),
                 static_cast<unsigned long>(s.supportedCommands), s.player, s.title, s.artist, s.album);
   p_.out->write(buf);
+  if (link_ && link_->artwork()) {
+    const ArtworkStore& a = *link_->artwork();
+    char key[9];
+    artworkKeyText(a.currentKey(), key);
+    std::snprintf(buf, sizeof(buf), "  cover: %s (key %s) | app sends covers: %s | received %lu rejected %lu\n",
+                  artViewName(a.view(now)), a.currentKey() ? key : "-", link_->peerSendsArtwork() ? "yes" : "no",
+                  static_cast<unsigned long>(a.received()), static_cast<unsigned long>(a.rejected()));
+    p_.out->write(buf);
+  }
 }
 
 void App::printTasks() {
@@ -554,6 +578,15 @@ void App::printBle() {
                 kStates[static_cast<int>(link_->linkState())], syncIndicatorName(link_->indicator()),
                 static_cast<unsigned>(link_->attMtu()), link_->hasTime() ? "set" : "unknown");
   p_.out->write(buf);
+  {
+    const ConnectionPresence& pr = link_->presence();
+    const uint32_t now = p_.clock->millis();
+    std::snprintf(buf, sizeof(buf), "phone: %s (\"%s\") | paired phone known: %s | connects %lu losses %lu | advertising %s\n",
+                  presenceName(pr.phase()), presenceLabel(pr.phase()), pr.knownPhone() ? "yes" : "no",
+                  static_cast<unsigned long>(pr.connects()), static_cast<unsigned long>(pr.losses()),
+                  link_->connected() ? "off (connected)" : pr.wantsFastAdvertising(now) ? "fast" : "slow");
+    p_.out->write(buf);
+  }
   std::snprintf(buf, sizeof(buf), "store %s | revision %lu | pending %d%s\n", link_->state().storeId,
                 static_cast<unsigned long>(link_->state().revision), link_->state().pendingCount,
                 link_->storageError() ? " | STORAGE ERROR" : "");

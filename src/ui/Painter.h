@@ -50,6 +50,9 @@ class Painter {
 
   // Blend a single pixel with coverage (0..1) and alpha (0..255).
   void blend(int x, int y, Color color, float coverage, uint8_t alpha);
+  // Copies a w x h RGB565 image with rounded corners (anti-aliased edge).
+  // Inner rows are plain copies: cheap enough for every frame.
+  void image565(int x, int y, int w, int h, const uint16_t* px, float radius);
   // Effective alpha factor (0..1) at a given row from the vertical fade.
   float fadeAt(int y) const;
 

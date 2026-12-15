@@ -4,8 +4,10 @@ import type { ConnectionManager, ConnectionState } from '../sync/connection';
 import { browserInfo } from '../ble/webBluetooth';
 import { phaseHeadline, relativeTime } from './syncLabel';
 import { useTick } from './hooks';
+import { MusicCard } from './MusicCard';
+import type { CoverController } from '../media/coverSync';
 
-export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; manager: ConnectionManager; engine: SyncEngine }) {
+export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; manager: ConnectionManager; engine: SyncEngine; covers?: CoverController }) {
   const { sync: s, conn: c, manager } = props;
   const now = useTick(10_000);
   const [busy, setBusy] = useState(false);
@@ -151,15 +153,7 @@ export function RobotScreen(props: { sync: SyncStatus; conn: ConnectionState; ma
         </p>
       </section>
 
-      <section className="card">
-        <h3>Musik</h3>
-        <p className="hint" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-          Titel, Interpret und Wiedergabestatus holt sich der Roboter direkt vom iPhone (Apple Media Service), solange er
-          mit dieser App verbunden ist. Auf dem Roboter steuerst du Wiedergabe/Pause, vor und zurück. Diese Web-App selbst
-          kann die Musik anderer Apps nicht lesen, und Albumcover überträgt iOS dabei nicht. Am echten iPhone ist das
-          noch nicht getestet.
-        </p>
-      </section>
+      <MusicCard covers={props.covers} connected={!!s.session} />
 
       <details className="card advanced">
         <summary>Entwickler: Desktop-Simulation</summary>

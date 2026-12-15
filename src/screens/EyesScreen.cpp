@@ -130,6 +130,19 @@ bool EyesScreen::handleCommand(const Command& cmd, uint32_t now, IOutput& out) {
       behavior_.commandDemo(now);
       out.write("OK demo: neutral happy sad angry tired surprised love suspicious wink\n");
       return true;
+    case CommandType::Anim: {
+      IdleBehavior::Action a;
+      if (!IdleBehavior::actionFromName(cmd.name, a)) {
+        std::snprintf(buf, sizeof(buf), "anim: unknown animation '%.15s' - see 'help'\n", cmd.name);
+        out.write(buf);
+      } else if (!behavior_.commandAnim(a, now)) {
+        out.write("anim: robot is asleep - double tap (or 'wake') first\n");
+      } else {
+        std::snprintf(buf, sizeof(buf), "OK anim %s\n", IdleBehavior::actionName(a));
+        out.write(buf);
+      }
+      return true;
+    }
     case CommandType::Reset:
       restart(now, false);
       out.write("OK reset\n");

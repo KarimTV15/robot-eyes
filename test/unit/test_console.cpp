@@ -99,6 +99,23 @@ TEST_CASE("unit", console_commands_drive_the_app) {
   CHECK(h.app->showDebug());
   h.cmd("overlay off");
   CHECK(!h.app->showDebug() && !h.app->showFps());
+  h.out.text_.clear();
+  h.cmd("anim wiggle");
+  CHECK(h.out.text_.find("OK anim wiggle") != std::string::npos);
+  h.run(300);
+  CHECK(h.emotion() == Emotion::Happy);
+  h.out.text_.clear();
+  h.cmd("anim moonwalk");
+  CHECK(h.out.text_.find("unknown animation") != std::string::npos);
+  h.out.text_.clear();
+  h.cmd("ble forget");
+  CHECK(h.out.text_.find("ERR no stored Bluetooth pairings") == 0);
+  h.out.text_.clear();
+  h.cmd("ble nonsense");
+  CHECK(h.out.text_.find("ERR") == 0);
+  h.out.text_.clear();
+  h.cmd("anim");
+  CHECK(h.out.text_.find("ERR") == 0);
 }
 
 TEST_CASE("unit", performance_monitor_statistics) {

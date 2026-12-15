@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "behavior/IdleBehavior.h"
@@ -164,7 +166,9 @@ TEST_CASE("unit", idle_personality_variety_and_cooldowns) {
       if (a == prev && a != IdleBehavior::Action::LookAround) repeated = true;
       // the expressive actions have cooldowns of at least 12 s
       if (a == IdleBehavior::Action::HappyBounce || a == IdleBehavior::Action::SleepyMoment ||
-          a == IdleBehavior::Action::PlayfulWink || a == IdleBehavior::Action::SurpriseWiden)
+          a == IdleBehavior::Action::PlayfulWink || a == IdleBehavior::Action::SurpriseWiden ||
+          a == IdleBehavior::Action::EyeRoll || a == IdleBehavior::Action::ExcitedWiggle ||
+          a == IdleBehavior::Action::Daydream || a == IdleBehavior::Action::ShySmile)
         if (lastAt[i] && now - lastAt[i] < 12000) cooldownBroken = true;
       lastAt[i] = now;
       ++used[i];
@@ -204,4 +208,35 @@ TEST_CASE("unit", idle_animation_is_interruptible) {
     idle.update(now, arb);  // stopped: nothing new
   }
   CHECK(arb.resolveGaze().source != Priority::Idle);
+}
+
+// Every idle animation (incl. the new eyeroll / wiggle / daydream / shy) can be
+// played by name, keeps the gaze inside its safe range, and ends back near
+// the middle; 'anim' is refused while asleep (only a double tap wakes).
+TEST_CASE("unit", idle_every_animation_by_name_stays_in_bounds) {
+  constexpr int kCount = static_cast<int>(IdleBehavior::Action::Count);
+  for (int i = 0; i < kCount; ++i) {
+    const auto a = static_cast<IdleBehavior::Action>(i);
+    IdleBehavior::Action parsed;
+    CHECK(IdleBehavior::actionFromName(IdleBehavior::actionName(a), parsed));
+    CHECK(parsed == a);
+    Random rng(100 + i);
+    EyesEngine engine(rng);
+    PriorityArbiter arb;
+    IdleBehavior idle(rng, engine);
+    idle.play(a, 1, arb);
+    float maxAbs = 0;
+    for (uint32_t now = 1; now < 6000; now += 20) {
+      arb.update(now);
+      idle.update(now, arb);  // not started: only the played animation runs
+      engine.update(20);
+      const Vec2 g = engine.gaze();
+      maxAbs = std::max(maxAbs, std::max(std::fabs(g.x), std::fabs(g.y)));
+    }
+    CHECK(maxAbs <= 1.0f);
+  }
+  IdleBehavior::Action x;
+  CHECK(IdleBehavior::actionFromName("WIGGLE", x) && x == IdleBehavior::Action::ExcitedWiggle);
+  CHECK(!IdleBehavior::actionFromName("dance", x));
+  CHECK(!IdleBehavior::actionFromName("", x));
 }

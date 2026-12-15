@@ -33,4 +33,15 @@ constexpr int kMaxPendingChanges = 64;
 constexpr int kIdLength = 36;
 constexpr int kStatusSize = 8;
 
+constexpr const char* kArtMagic = "RART";
+constexpr uint8_t kArtVersion = 1;
+constexpr size_t kArtHeaderSize = 16;
+constexpr int kArtSize = 96;
+constexpr uint8_t kArtFormatNone = 0;
+constexpr uint8_t kArtFormatRgb565 = 1;
+constexpr uint8_t kArtReasonDisabled = 1;
+constexpr uint8_t kArtReasonNotFound = 2;
+constexpr uint8_t kArtReasonError = 3;
+constexpr size_t kArtKeyLength = 8;
+
 }  // namespace proto

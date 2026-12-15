@@ -33,6 +33,8 @@ struct Platform {
   IOutput* out = nullptr;
   ISystemInfo* system = nullptr;  // optional
   IWorker* worker = nullptr;      // optional second core for rendering
+  // optional: deletes all stored Bluetooth bonds (serial "ble forget")
+  bool (*forgetBonds)() = nullptr;
 };
 
 class App {
@@ -120,6 +122,7 @@ class App {
   TouchSample lastTouch_;
 
   uint32_t lastTouchPollMs_ = 0;
+  uint32_t lastMediaVersion_ = 0;  // to forward track changes to the link
   uint64_t nextFrameUs_ = 0;
   bool firstFrame_ = true;
   bool showFps_;

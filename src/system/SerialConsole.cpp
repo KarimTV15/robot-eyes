@@ -46,6 +46,9 @@ const char* commandHelpText() {
          "  sleep             fall asleep (developer; on the robot: double tap)\n"
          "  wake              wake up (developer; on the robot: double tap)\n"
          "  demo              run through all emotions\n"
+         "  anim <name>       play an idle animation: look center doubleblink happy curious\n"
+         "                    suspicious scan bounce sleepy user wink widen eyeroll wiggle\n"
+         "                    daydream shy\n"
          "  fps               frame rate statistics\n"
          "  status            state, emotion, gaze, touch, memory, backlight\n"
          "  reset             reset to neutral, clear debug overrides\n"
@@ -55,7 +58,8 @@ const char* commandHelpText() {
          "  media [play|pause|toggle|next|prev]  phone music status or command\n"
          "  tasks             print the synchronized task list\n"
          "  toggle <n>        complete or reopen task n (number from 'tasks')\n"
-         "  ble               Bluetooth link and sync status\n";
+         "  ble               Bluetooth link and sync status\n"
+         "  ble forget        delete all stored pairings (pair the iPhone again)\n";
 }
 
 bool parseCommand(const char* line, Command& out, char* err, int errLen) {
@@ -136,7 +140,7 @@ bool parseCommand(const char* line, Command& out, char* err, int errLen) {
                                    {"fps", CommandType::Fps},     {"status", CommandType::Status},
                                    {"reset", CommandType::Reset},   {"todo", CommandType::ShowTodo},
                                    {"eyes", CommandType::ShowEyes}, {"tasks", CommandType::Tasks},
-                                   {"ble", CommandType::Ble},       {"dash", CommandType::ShowDashboard},
+                                   {"dash", CommandType::ShowDashboard},
                                    {"music", CommandType::ShowMusic}, {"bt", CommandType::ShowBluetooth},
                                    {"device", CommandType::ShowDevice}};
   for (const Simple& s : kSimple) {
@@ -160,6 +164,22 @@ bool parseCommand(const char* line, Command& out, char* err, int errLen) {
     }
     out.type = CommandType::Toggle;
     out.index = static_cast<int>(v);
+    return true;
+  }
+  if (eq(cmd, "ble")) {
+    out.type = CommandType::Ble;
+    if (n == 1) return true;
+    if (n == 2 && eq(tok[1], "forget")) {
+      out.index = 1;
+      return true;
+    }
+    setErr(err, errLen, "usage: ble [forget]");
+    return false;
+  }
+  if (eq(cmd, "anim")) {
+    if (!expectArgs(1, "anim <name>   (e.g. 'anim wiggle', see 'help')")) return false;
+    out.type = CommandType::Anim;
+    std::snprintf(out.name, sizeof(out.name), "%s", tok[1]);
     return true;
   }
   if (eq(cmd, "media")) {

@@ -72,6 +72,9 @@ void setupTodo() {
   asyncStore = new re::AsyncFileStore(*todoStore);
   if (!asyncStore->begin()) Serial.println("[todo] save task missing - list writes block rendering");
   robotLink = new re::RobotLink(*mem, *asyncStore);
+  // Album covers from the phone app: 4 x 96x96 RGB565 (~74 KB) in PSRAM.
+  if (auto* artMem = psramNew<re::ArtworkMemory>()) robotLink->setArtwork(new re::ArtworkStore(*artMem));
+  else Serial.println("[media] PSRAM allocation for covers failed - no album covers");
   if (!robotLink->begin(millis(), esp_random()))
     Serial.println("[todo] stored list unreadable - starting empty (old slots kept until next sync)");
   Serial.printf("[todo] %d tasks loaded, revision %u, PSRAM free %u\n", robotLink->state().count,
@@ -125,6 +128,7 @@ void setup() {
   p.out = &serialOut;
   sysInfo = new re::Esp32SystemInfo(framebuffer);
   p.system = sysInfo;
+  p.forgetBonds = [] { return ble != nullptr && ble->forgetBonds(); };
   if (renderWorker.begin()) p.worker = &renderWorker;
   else Serial.println("[render] second core unavailable - rendering on one core");
 

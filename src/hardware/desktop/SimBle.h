@@ -94,6 +94,7 @@ enum class PhoneSyncState : uint8_t {
   AwaitChanges,
   AwaitChangesAck,
   AwaitDataAck,
+  AwaitArtAck,  // a cover was sent
   Idle,
   Error,
 };
@@ -108,7 +109,13 @@ struct PhoneStats {
   uint32_t appliedRobotChanges = 0;
   uint32_t rejectedRobotChanges = 0;
   uint32_t syncs = 0;
+  uint32_t coversSent = 0;   // acknowledged by the robot
+  uint32_t coversStale = 0;  // acknowledged, but the track had changed
 };
+
+// How the simulated phone answers nowPlaying (covers are generated test
+// patterns - never real artwork - and only exist in the simulation).
+enum class SimCoverMode : uint8_t { Off, TestPattern, NotFound };
 
 class SimPhone {
  public:
@@ -147,6 +154,11 @@ class SimPhone {
   const char* lastError() const { return lastError_; }
   const PhoneStats& stats() const { return stats_; }
   void setDebounceMs(uint32_t ms) { debounceMs_ = ms; }
+  void setCoverMode(SimCoverMode m) { coverMode_ = m; }
+  SimCoverMode coverMode() const { return coverMode_; }
+  uint32_t lastNowPlayingKey() const { return npKey_; }
+  // The generated test cover for a key (what the robot should then show).
+  static uint16_t testPixel(uint32_t key, int x, int y);
 
  private:
   void markDirty(uint32_t nowMs);
@@ -157,6 +169,7 @@ class SimPhone {
   void sendMessage(uint8_t ch, size_t len, uint32_t nowMs);
   void startSync(uint32_t nowMs);
   void sendDataUpdate(uint32_t nowMs, bool forceSnapshot);
+  void sendCover(uint32_t nowMs);
   void onMessage(const char* json, size_t len, uint32_t nowMs);
   void applyChanges(const proto::JsonView& root, uint32_t nowMs);
   void fail(const char* why, uint32_t nowMs);
@@ -204,6 +217,10 @@ class SimPhone {
   char robotSyncId_[proto::kIdLength + 1] = {};
   uint32_t robotRevision_ = 0;
   int robotPending_ = 0;
+  // covers
+  SimCoverMode coverMode_ = SimCoverMode::Off;
+  uint32_t npKey_ = 0;        // last nowPlaying key from the robot
+  uint32_t coverWanted_ = 0;  // key the robot still needs
 };
 
 }  // namespace re

@@ -36,6 +36,8 @@ class BehaviorController {
   void commandSleep(uint32_t now);
   void commandWake(uint32_t now);
   void commandDemo(uint32_t now);
+  // Plays one idle animation now (developer). False while asleep.
+  bool commandAnim(IdleBehavior::Action a, uint32_t now);
 
   BehaviorState state() const { return state_; }
   SleepPhase sleepPhase() const;

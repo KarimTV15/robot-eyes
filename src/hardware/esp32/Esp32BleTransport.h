@@ -30,10 +30,16 @@ class Esp32BleTransport : public IBleTx {
   uint32_t droppedEvents() const;
   // Removes all bonds (serial command "ble forget").
   bool forgetBonds();
+  // Number of stored bonds (paired phones) in NVS.
+  int bondCount() const;
+  bool fastAdvertising() const { return fastAdv_; }
 
  private:
+  bool startAdvertising(bool fast);
+
   RobotLink& link_;
   bool started_ = false;
+  bool fastAdv_ = true;
 };
 
 }  // namespace re

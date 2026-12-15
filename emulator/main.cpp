@@ -281,10 +281,15 @@ struct ScriptedSwipe {
 // Simulated iPhone + BLE link + robot sync engine (same RobotLink code as the
 // ESP32 firmware). Large objects are static: no heap use in the loop.
 struct TodoWorld {
-  explicit TodoWorld(IFileStore& s) : store(s), robot(mem(), s) {}
+  explicit TodoWorld(IFileStore& s) : store(s), robot(mem(), s) { robot.setArtwork(&art()); }
   static RobotLinkMemory& mem() {
     static RobotLinkMemory m;
     return m;
+  }
+  static ArtworkStore& art() {
+    static ArtworkMemory m;
+    static ArtworkStore a(m);
+    return a;
   }
   static SimPhone& phone() {
     static SimPhone p(0x5EED1234u);
@@ -307,6 +312,8 @@ struct TodoWorld {
     if (!robot.begin(now, seed)) std::printf("todo: stored list was unreadable - starting empty\n");
     phoneInRange = withPhone;
     if (withPhone) phone().loadSample(now);
+    // Simulated iPhone answers nowPlaying with generated test covers (SIMULATION).
+    phone().setCoverMode(SimCoverMode::TestPattern);
     if (wsPort > 0) {
       static WsBridge b(robot);
       if (b.listen(static_cast<uint16_t>(wsPort))) {

@@ -40,5 +40,18 @@ export const CLIENT = {
   errorRetryMs: 3000,
 } as const;
 
+export const ARTWORK = {
+  magic: 'RART',
+  version: 1,
+  headerSize: 16,
+  size: 96,
+  formatNone: 0,
+  formatRgb565: 1,
+  reasonDisabled: 1,
+  reasonNotFound: 2,
+  reasonError: 3,
+  keyLength: 8,
+} as const;
+
 export const NACK_CODES = ['SEQ', 'CRC', 'LENGTH', 'TOO_LARGE', 'TIMEOUT', 'PARSE', 'VERSION', 'UNKNOWN_TYPE', 'BASE_MISMATCH', 'TOO_MANY_TASKS', 'STORAGE', 'BUSY'] as const;
 export type NackCode = (typeof NACK_CODES)[number];

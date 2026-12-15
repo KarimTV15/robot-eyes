@@ -10,6 +10,9 @@
 #include "../protocol/Json.h"
 #include "../todo/TodoModel.h"
 #include "../todo/TodoStorage.h"
+#include "ConnectionPresence.h"
+#include "../media/Artwork.h"
+#include "../media/Media.h"
 #include "protocol_config.h"
 
 namespace re {
@@ -43,7 +46,7 @@ struct RobotLinkMemory {
   uint8_t data[proto::kMaxMessageSize];
   uint8_t command[proto::kMaxCommandSize];
   uint8_t reply[proto::kMaxReplySize];
-  uint8_t event[96];
+  uint8_t event[768];  // changesAvailable / nowPlaying (titles up to ~250 bytes)
   uint8_t scratch[24 * 1024];  // >= todocodec::maxEncodedSize()
   char text[512];              // string unescape buffer
 };
@@ -103,6 +106,17 @@ class RobotLink {
   int64_t unixNowMs(uint32_t nowMs) const { return hasTime_ ? timeOffset_ + nowMs : 0; }
   int32_t tzOffsetMinutes() const { return tzOffsetMin_; }
   bool storageError() const { return storageError_; }
+  // Album covers (optional): the phone app sends them for the track the
+  // robot reports in nowPlaying events.
+  void setArtwork(ArtworkStore* art) { art_ = art; }
+  ArtworkStore* artwork() const { return art_; }
+  // The music on the phone changed (from AMS / the simulator). Cheap when
+  // nothing changed; call it whenever the media version changes.
+  void setNowPlaying(const MediaState& m, uint32_t nowMs);
+  bool peerSendsArtwork() const { return peerArt_; }
+  // Connection state for the robot UI (six German states) and advertising.
+  const ConnectionPresence& presence() const { return presence_; }
+  ConnectionPresence& presence() { return presence_; }
   // A received list is being written to flash. Transports stop handing in
   // new BLE events until it is done (the phone waits for the ACK anyway).
   bool saveInProgress() const { return saving_ != SaveKind::None; }
@@ -132,6 +146,9 @@ class RobotLink {
   void sendAck(uint8_t tx, bool withRevision);
   bool queueReply(size_t len);
   void queueChangesAvailable();
+  void queueNowPlaying();
+  size_t buildEvent();
+  void handleArtwork(uint8_t tx, const uint8_t* msg, size_t len, uint32_t nowMs);
   void pump();
   bool save(const TodoState& s);
   // Starts writing `s`; finishSave runs now or from update() when done.
@@ -153,7 +170,15 @@ class RobotLink {
   proto::FrameAssembler dataAsm_;
   Outgoing reply_;
   Outgoing event_;
-  bool eventQueued_ = false;
+  bool eventQueued_ = false;      // changesAvailable wanted
+  bool mediaEventQueued_ = false;  // nowPlaying wanted
+  bool peerArt_ = false;           // the app said it sends covers (hello caps)
+  ArtworkStore* art_ = nullptr;
+  uint32_t npKey_ = 0;
+  bool npSimulated_ = false;
+  char npTitle_[96] = {};
+  char npArtist_[80] = {};
+  char npAlbum_[80] = {};
   size_t eventLen_ = 0;
   uint8_t frameBuf_[proto::kMaxFrameSize] = {};
   bool frameHeld_ = false;  // frameBuf_ holds a frame that could not be sent yet
@@ -178,6 +203,7 @@ class RobotLink {
   int64_t timeOffset_ = 0;
   int32_t tzOffsetMin_ = 0;
   bool pairing_ = false;
+  ConnectionPresence presence_;
   uint32_t passkey_ = 0;
   uint32_t pairingSinceMs_ = 0;
   SaveKind saving_ = SaveKind::None;

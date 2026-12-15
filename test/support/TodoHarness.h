@@ -15,6 +15,9 @@ struct TodoHarness {
   explicit TodoHarness(bool attach = true, bool loadSample = true) : sim(42, false) {
     mem = std::make_unique<RobotLinkMemory>();
     robot = std::make_unique<RobotLink>(*mem, store);
+    artMem = std::make_unique<ArtworkMemory>();
+    art = std::make_unique<ArtworkStore>(*artMem);
+    robot->setArtwork(art.get());
     robot->begin(sim.now(), 0x1234u);
     link = std::make_unique<SimBleLink>(*robot);
     phone = std::make_unique<SimPhone>(0xBEEFu);
@@ -69,6 +72,8 @@ struct TodoHarness {
   test::SimHarness sim;
   MemoryFileStore store;
   std::unique_ptr<RobotLinkMemory> mem;
+  std::unique_ptr<ArtworkMemory> artMem;
+  std::unique_ptr<ArtworkStore> art;
   std::unique_ptr<RobotLink> robot;
   std::unique_ptr<SimBleLink> link;
   std::unique_ptr<SimPhone> phone;

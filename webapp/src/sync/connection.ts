@@ -20,11 +20,16 @@ export interface ConnectionState {
   reconnecting: boolean;
   /** A reconnect needs a tap (browser cannot reconnect without the chooser). */
   needsGesture: boolean;
+  /** When the link dropped unexpectedly ("Verbindung verloren"), else null. */
+  lostAt: number | null;
   simulatorUrl: string;
 }
 
 const STORAGE_KEY = 'robot-tasks.connection.v1';
-const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000];
+/** Reconnect delays: quick at first, then every 30 s while the app is open. */
+export const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000];
+/** How long "Verbindung verloren" stays before "Erneuter Verbindungsversuch". */
+export const LOST_SHOW_MS = 4000;
 
 interface Persisted {
   device: RememberedDevice | null;
@@ -48,6 +53,9 @@ export class ConnectionManager {
   private attempt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private busy = false;
+  private lostTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Reconnect attempts since the last loss (for tests and the device screen). */
+  reconnectAttempts = 0;
 
   constructor(
     private repo: TaskRepository,
@@ -62,6 +70,7 @@ export class ConnectionManager {
       autoReconnect: p.autoReconnect,
       reconnecting: false,
       needsGesture: false,
+      lostAt: null,
       simulatorUrl: p.simulatorUrl ?? defaultSimulatorUrl,
     };
     if (this.connectors.simulator.url !== undefined) this.connectors.simulator.url = this.st.simulatorUrl;
@@ -129,7 +138,7 @@ export class ConnectionManager {
   /** User tapped "Disconnect": stay disconnected until the next connect. */
   async disconnect(): Promise<void> {
     this.cancelReconnect();
-    this.set({ autoReconnect: false });
+    this.set({ autoReconnect: false, lostAt: null });
     this.engine.detach(false);
   }
 
@@ -155,11 +164,20 @@ export class ConnectionManager {
   private async adopt(kind: ConnectorKind, session: RobotSession): Promise<void> {
     session.onDisconnect(() => {
       // Link lost (out of range, robot restarted, app suspended ...).
-      if (this.st.autoReconnect) this.scheduleReconnect();
+      if (!this.st.autoReconnect) return; // the user disconnected
+      this.set({ lostAt: Date.now() });
+      // Re-render once "Verbindung verloren" has been shown long enough.
+      if (this.lostTimer) clearTimeout(this.lostTimer);
+      this.lostTimer = setTimeout(() => {
+        this.lostTimer = null;
+        this.set({});
+      }, LOST_SHOW_MS + 50);
+      this.scheduleReconnect();
     });
     await this.engine.attach(session);
     this.attempt = 0;
-    this.set({ device: { kind, id: session.deviceId, name: session.name }, reconnecting: false, needsGesture: false });
+    this.reconnectAttempts = 0;
+    this.set({ device: { kind, id: session.deviceId, name: session.name }, reconnecting: false, needsGesture: false, lostAt: null });
   }
 
   private cancelReconnect(): void {
@@ -187,6 +205,7 @@ export class ConnectionManager {
       return;
     }
     this.busy = true;
+    this.reconnectAttempts++;
     this.set({ reconnecting: true });
     this.engine.setConnecting();
     try {

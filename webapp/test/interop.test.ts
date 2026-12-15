@@ -6,6 +6,15 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Phone, Robot, haveEmulator, sleep } from './robotHarness';
 import { LIMITS } from '../src/protocol/generated';
+import { CoverController } from '../src/media/coverSync';
+
+async function waitFor(cond: () => Promise<boolean>, ms: number): Promise<void> {
+  const t0 = Date.now();
+  while (!(await cond())) {
+    if (Date.now() - t0 > ms) throw new Error(`condition not met within ${ms} ms`);
+    await sleep(50);
+  }
+}
 
 const suite = haveEmulator ? describe : describe.skip;
 if (!haveEmulator) console.warn('interop tests skipped: build the emulator first (build.ps1)');
@@ -299,5 +308,21 @@ suite('web app <-> robot (virtual BLE)', () => {
     await p.repo.create({ title: 'still works' });
     await p.synced(t0);
     expect((await p.dump()).tasks.map((t) => t.title)).toEqual(['still works']);
+  });
+
+  it('covers: the robot reports a (simulated) track, the app sends a test cover, the robot shows it', async () => {
+    const r = await robot();
+    const p = await phone();
+    const covers = new CoverController(p.engine, { fetchFn: async () => { throw new Error('no network in tests'); }, toDataUrl: () => '', storage: null });
+    await p.connect(r);
+    await p.synced();
+    // The emulator's music is simulated: never looked up, a test pattern goes out.
+    await waitFor(async () => (await p.dump()).coverView === 'ready', 10_000);
+    const d = await p.dump();
+    expect(p.engine.status.nowPlaying?.simulated).toBe(true);
+    expect(d.coverKey).toBe(p.engine.status.nowPlaying?.key);
+    expect(d.coverPixel0).toBe(0xe73c); // test-pattern frame colour (230, 230, 230) in RGB565
+    expect(covers.status.state).toBe('shown');
+    expect(d.indicator).toBe('synced'); // the to-do state is untouched
   });
 });

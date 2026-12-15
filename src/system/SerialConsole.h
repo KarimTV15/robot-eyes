@@ -32,6 +32,7 @@ enum class CommandType : uint8_t {
   ShowBluetooth,  // bt
   ShowDevice,     // device
   Media,          // media [play|pause|toggle|next|prev]: status or command
+  Anim,           // anim <name>: play one idle animation
 };
 
 enum class MediaAction : uint8_t { Status = 0, Play, Pause, Toggle, Next, Prev };
@@ -46,6 +47,7 @@ struct Command {
   OverlayMode overlay = OverlayMode::Off;
   int index = 0;
   MediaAction media = MediaAction::Status;
+  char name[16] = {};  // anim <name>
 };
 
 // Parses one command line (case-insensitive). Returns false and writes a

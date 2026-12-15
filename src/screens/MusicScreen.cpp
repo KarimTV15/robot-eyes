@@ -3,24 +3,33 @@
 #include <cmath>
 #include <cstdio>
 
+#include "../media/Artwork.h"
+#include "../sync/RobotLink.h"
 #include "config.h"
 
 namespace re {
 
 namespace {
 
-constexpr float kCoverY = 146.0f;
-constexpr float kCoverR = 38.0f;
-constexpr float kTagY = 198.0f;  // "SIMULATION" pill centre
-constexpr int kTitleBaseline = 234;
-constexpr int kArtistBaseline = 256;
-constexpr float kBarY = 274.0f;
-constexpr float kBarX0 = 122.0f;
-constexpr float kBarX1 = 238.0f;
-constexpr float kControlsY = 314.0f;
-constexpr float kSideDx = 64.0f;
-constexpr float kPlayR = 24.0f;
-constexpr float kSideR = 19.0f;
+// Layout without the "Übersicht" pill and section dots (swipe left/right
+// goes back to the overview), leaving room for larger controls.
+constexpr int kHeadingBaseline = 56;
+// Album cover (96 x 96 from the phone) and its placeholder card.
+constexpr int kArtX = 180 - proto::kArtSize / 2;
+constexpr int kArtY = 68;
+constexpr float kArtRadius = 12.0f;
+constexpr float kCoverY = static_cast<float>(kArtY) + proto::kArtSize / 2.0f;  // round placeholder
+constexpr float kCoverR = 40.0f;
+constexpr float kTagY = 168.0f;  // "SIMULATION" pill centre
+constexpr int kTitleBaseline = 200;
+constexpr int kArtistBaseline = 222;
+constexpr float kBarY = 240.0f;
+constexpr float kBarX0 = 118.0f;
+constexpr float kBarX1 = 242.0f;
+constexpr float kControlsY = 288.0f;
+constexpr float kSideDx = 80.0f;
+constexpr float kPlayR = 32.0f;
+constexpr float kSideR = 25.0f;
 constexpr uint32_t kFlashMs = 180;
 
 void formatTime(float sec, char* out, size_t cap) {
@@ -50,7 +59,6 @@ bool MusicScreen::controlsAvailable(const MediaState& m) const {
 }
 
 int MusicScreen::hitTest(int x, int y) const {
-  if (ui::hitBack(x, y)) return kBackButton;
   MediaState m;
   if (ctx().media) ctx().media->snapshot(m);
   if (!controlsAvailable(m)) return kNoButton;
@@ -76,8 +84,15 @@ void MusicScreen::onButton(int id, uint32_t now) {
   flashMs_ = now;
 }
 
+const ArtworkStore* MusicScreen::art() const { return ctx().link ? ctx().link->artwork() : nullptr; }
+
 uint32_t MusicScreen::viewKey(uint32_t now) const {
   uint32_t k = 7;
+  if (const ArtworkStore* a = art()) {
+    const ArtView v = a->view(now);
+    k = k * 31u + a->version() * 7u + static_cast<uint32_t>(v);
+    if (v == ArtView::Loading) k = k * 31u + now / 60u;  // running dots
+  }
   if (ctx().media) {
     MediaState m;
     ctx().media->snapshot(m);
@@ -92,8 +107,41 @@ uint32_t MusicScreen::viewKey(uint32_t now) const {
   return k;
 }
 
-void MusicScreen::drawCover(Painter& p, const MediaState& m, uint32_t now) {
-  // Placeholder cover: AMS has no artwork, so it is always drawn.
+void MusicScreen::drawCover(Canvas& c, Painter& p, const MediaState& m, uint32_t now) {
+  const ArtworkStore* a = art();
+  const ArtView v = a && m.hasTrack ? a->view(now) : ArtView::NoTrack;
+  if (v == ArtView::Ready) {
+    // The real cover, sent by the phone app (simulation: a test pattern).
+    const float x = static_cast<float>(kArtX), y = static_cast<float>(kArtY), s = static_cast<float>(proto::kArtSize);
+    p.fillRoundRect(x - 5.0f, y - 5.0f, s + 10.0f, s + 10.0f, kArtRadius + 5.0f, ui::colEye(), 22);
+    p.image565(kArtX, kArtY, proto::kArtSize, proto::kArtSize, a->currentPixels(), kArtRadius);
+    return;
+  }
+  if (v == ArtView::Loading || v == ArtView::Unavailable) {
+    // Placeholder card (cover height, wider for the text), saying why there is none.
+    constexpr float kCardW = 140.0f;
+    const float x = ui::kCx - kCardW / 2.0f, y = static_cast<float>(kArtY), s = static_cast<float>(proto::kArtSize);
+    p.fillRoundRect(x, y, kCardW, s, kArtRadius, ui::colCard());
+    p.strokeRoundRect(x, y, kCardW, s, kArtRadius, 1.5f, ui::colEye(), v == ArtView::Loading ? 160 : 70);
+    const float iy = y + 26.0f;
+    if (v == ArtView::Loading) {
+      // Three dots running while the phone looks for the cover.
+      for (int i = 0; i < 3; ++i) {
+        const float ph = static_cast<float>((now + static_cast<uint32_t>(i) * 180u) % 900u) / 900.0f;
+        const uint8_t al = static_cast<uint8_t>(70.0f + 185.0f * (0.5f + 0.5f * std::cos(ph * 6.2831853f)));
+        p.fillCircle(ui::kCx + static_cast<float>(i - 1) * 14.0f, iy, 4.0f, ui::colEye(), al);
+      }
+    } else {
+      ui::drawSectionIcon(p, ui::Section::Music, ui::kCx, iy, 13.0f, ui::colDim());
+    }
+    const Font& sf = fontSmall();
+    const char* l1 = v == ArtView::Loading ? "Cover" : "Kein Cover";
+    const char* l2 = v == ArtView::Loading ? "wird geladen" : "verfügbar";
+    ui::centerText(c, sf, kArtY + 60, l1, ui::colDim());
+    ui::centerText(c, sf, kArtY + 78, l2, ui::colDim());
+    return;
+  }
+  // Nothing playing / no media service: the round music placeholder.
   p.fillCircle(ui::kCx, kCoverY, kCoverR + 6.0f, ui::colEye(), 26);
   p.fillCircle(ui::kCx, kCoverY, kCoverR, ui::colCard());
   p.strokeCircle(ui::kCx, kCoverY, kCoverR, 2.0f, ui::colEye(), m.isPlaying() ? 200 : 90);
@@ -121,10 +169,10 @@ void MusicScreen::drawControls(Painter& p, const MediaState& m) {
       p.fillCircle(cx, kControlsY, kPlayR, hot ? ui::colText() : ui::colEye());
       const Color ic = ui::colCard();
       if (m.isPlaying()) {
-        p.fillRoundRect(cx - 8.0f, kControlsY - 9.0f, 5.5f, 18.0f, 1.5f, ic);
-        p.fillRoundRect(cx + 2.5f, kControlsY - 9.0f, 5.5f, 18.0f, 1.5f, ic);
+        p.fillRoundRect(cx - 10.5f, kControlsY - 12.0f, 7.5f, 24.0f, 2.0f, ic);
+        p.fillRoundRect(cx + 3.0f, kControlsY - 12.0f, 7.5f, 24.0f, 2.0f, ic);
       } else {
-        drawTriangle(p, cx + 2.0f, kControlsY, 18.0f, true, ic);
+        drawTriangle(p, cx + 3.0f, kControlsY, 24.0f, true, ic);
       }
       continue;
     }
@@ -132,16 +180,17 @@ void MusicScreen::drawControls(Painter& p, const MediaState& m) {
     const bool next = id == kNext;
     const Color ic = ui::colText();
     const float dir = next ? 1.0f : -1.0f;
-    drawTriangle(p, cx - dir * 2.5f, kControlsY, 12.0f, next, ic);
-    p.line(cx + dir * 6.5f, kControlsY - 6.0f, cx + dir * 6.5f, kControlsY + 6.0f, 2.4f, ic);
+    drawTriangle(p, cx - dir * 3.0f, kControlsY, 16.0f, next, ic);
+    p.line(cx + dir * 8.5f, kControlsY - 8.0f, cx + dir * 8.5f, kControlsY + 8.0f, 3.0f, ic);
   }
 }
 
 void MusicScreen::draw(Canvas& c, Painter& p, uint32_t now) {
-  ui::drawSectionHeader(c, p, ui::Section::Music, pressedButton() == kBackButton);
+  // Only the heading: no back pill, no section dots (swipe goes back).
+  ui::centerText(c, fontHeading(), kHeadingBaseline, ui::sectionTitle(ui::Section::Music), ui::colEye(), 255, 2);
   MediaState m;
   if (ctx().media) ctx().media->snapshot(m);
-  drawCover(p, m, now);
+  drawCover(c, p, m, now);
 
   const Font& tf = fontTitle();
   const Font& sf = fontSmall();

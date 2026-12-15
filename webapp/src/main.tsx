@@ -6,6 +6,7 @@ import { SyncEngine } from './sync/engine';
 import { ConnectionManager } from './sync/connection';
 import { WebBluetoothConnector } from './ble/webBluetooth';
 import { DEFAULT_SIMULATOR_URL, SimulatorConnector } from './ble/simulator';
+import { CoverController } from './media/coverSync';
 import './styles.css';
 
 async function start() {
@@ -24,6 +25,7 @@ async function start() {
     return;
   }
   const engine = new SyncEngine(repo);
+  const covers = new CoverController(engine);
   const manager = new ConnectionManager(
     repo,
     engine,
@@ -32,12 +34,12 @@ async function start() {
   );
   root.render(
     <StrictMode>
-      <App repo={repo} engine={engine} manager={manager} />
+      <App repo={repo} engine={engine} manager={manager} covers={covers} />
     </StrictMode>,
   );
   void manager.resume();
   // Dev aid / demo hooks (no data leaves the device).
-  (window as unknown as Record<string, unknown>).robotTasks = { repo, engine, manager };
+  (window as unknown as Record<string, unknown>).robotTasks = { repo, engine, manager, covers };
 
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker.register('./sw.js').catch(() => undefined);

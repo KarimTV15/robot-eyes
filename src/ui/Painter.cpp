@@ -46,6 +46,45 @@ void Painter::blend(int x, int y, Color color, float coverage, uint8_t alpha) {
   put(x, y, r, ink(color), coverage);
 }
 
+void Painter::image565(int x0, int y0, int w, int h, const uint16_t* px, float radius) {
+  if (!px || w <= 0 || h <= 0) return;
+  const float rad = radius < 0.0f ? 0.0f : radius;
+  for (int j = 0; j < h; ++j) {
+    const int y = y0 + j;
+    if (y < clip_.y0 || y >= clip_.y1) continue;
+    const uint16_t* src = px + j * w;
+    // Vertical distance into a corner band (0 outside the bands).
+    const float cy = static_cast<float>(j) + 0.5f;
+    float dy = 0.0f;
+    if (cy < rad) dy = rad - cy;
+    else if (cy > static_cast<float>(h) - rad) dy = cy - (static_cast<float>(h) - rad);
+    for (int i = 0; i < w; ++i) {
+      const int x = x0 + i;
+      if (x < clip_.x0 || x >= clip_.x1) continue;
+      float cov = 1.0f;
+      if (dy > 0.0f) {
+        const float cx = static_cast<float>(i) + 0.5f;
+        float dx = 0.0f;
+        if (cx < rad) dx = rad - cx;
+        else if (cx > static_cast<float>(w) - rad) dx = cx - (static_cast<float>(w) - rad);
+        if (dx > 0.0f) {
+          const float d = std::sqrt(dx * dx + dy * dy) - rad;  // > 0 outside
+          cov = 0.5f - d;
+          if (cov <= 0.0f) continue;
+          if (cov > 1.0f) cov = 1.0f;
+        }
+      }
+      if (cov >= 1.0f) {
+        c_.set(x, y, src[i]);
+      } else {
+        uint8_t r, g, b;
+        unpackRGB565(src[i], r, g, b);
+        blend(x, y, colorFrom8(r, g, b), cov, 255);
+      }
+    }
+  }
+}
+
 Painter::Ink Painter::ink(Color c) {
   Ink k;
   k.r = toByte(c.r);

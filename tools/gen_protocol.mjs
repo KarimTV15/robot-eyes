@@ -44,6 +44,17 @@ function cpp() {
   L.push(`constexpr int kMaxPendingChanges = ${l.maxPendingChanges};`);
   L.push(`constexpr int kIdLength = ${l.idLength};`);
   L.push(`constexpr int kStatusSize = ${l.statusSize};`, '');
+  const a = spec.artwork;
+  L.push(`constexpr const char* kArtMagic = "${a.magic}";`);
+  L.push(`constexpr uint8_t kArtVersion = ${a.version};`);
+  L.push(`constexpr size_t kArtHeaderSize = ${a.headerSize};`);
+  L.push(`constexpr int kArtSize = ${a.size};`);
+  L.push(`constexpr uint8_t kArtFormatNone = ${a.formatNone};`);
+  L.push(`constexpr uint8_t kArtFormatRgb565 = ${a.formatRgb565};`);
+  L.push(`constexpr uint8_t kArtReasonDisabled = ${a.reasonDisabled};`);
+  L.push(`constexpr uint8_t kArtReasonNotFound = ${a.reasonNotFound};`);
+  L.push(`constexpr uint8_t kArtReasonError = ${a.reasonError};`);
+  L.push(`constexpr size_t kArtKeyLength = ${a.keyLength};`, '');
   L.push('}  // namespace proto', '');
   return L.join('\n');
 }
@@ -65,6 +76,9 @@ function ts() {
   L.push('} as const;', '');
   L.push('export const CLIENT = {');
   for (const [k, v] of Object.entries(spec.client)) L.push(`  ${k}: ${v},`);
+  L.push('} as const;', '');
+  L.push('export const ARTWORK = {');
+  for (const [k, v] of Object.entries(spec.artwork)) if (!k.startsWith('$')) L.push(`  ${k}: ${typeof v === 'string' ? `'${v}'` : v},`);
   L.push('} as const;', '');
   L.push(`export const NACK_CODES = [${spec.nackCodes.map((c) => `'${c}'`).join(', ')}] as const;`);
   L.push('export type NackCode = (typeof NACK_CODES)[number];', '');

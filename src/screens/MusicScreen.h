@@ -8,6 +8,8 @@
 
 namespace re {
 
+class ArtworkStore;
+
 class MusicScreen : public MenuScreen {
  public:
   enum Button : int { kPrev = 0, kPlayPause = 1, kNext = 2 };
@@ -25,7 +27,8 @@ class MusicScreen : public MenuScreen {
 
  private:
   bool controlsAvailable(const MediaState& m) const;
-  void drawCover(Painter& p, const MediaState& m, uint32_t now);
+  void drawCover(Canvas& c, Painter& p, const MediaState& m, uint32_t now);
+  const ArtworkStore* art() const;
   void drawControls(Painter& p, const MediaState& m);
 
   bool lastSendOk_ = false;

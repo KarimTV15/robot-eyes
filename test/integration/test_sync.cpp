@@ -180,6 +180,42 @@ TEST_CASE("integration", sync_reconnect_without_changes_sends_confirm_only) {
   CHECK(w->robot->indicator() == SyncIndicator::Synced);
 }
 
+TEST_CASE("integration", presence_signal_loss_restart_and_return_into_range) {
+  auto w = makeWorld();
+  w->phone.loadSample(w->now);
+  w->connect();
+  CHECK(w->robot->presence().phase() == PresencePhase::Connecting);  // before the first exchange
+  REQUIRE(w->syncWithin(3000));
+  CHECK(w->robot->presence().phase() == PresencePhase::Connected);
+  // Paired during this session (the passkey pairing succeeded).
+  w->robot->onPairingComplete(true, w->now);
+  // Signal lost mid-session: "Verbindung verloren", then waiting.
+  w->phone.disconnect(w->now);
+  w->run(100);
+  CHECK(w->robot->presence().phase() == PresencePhase::Lost);
+  w->run(proto::kLostShowMs + 100);
+  CHECK(w->robot->presence().phase() == PresencePhase::Reconnecting);
+  // Back in range: reconnects and syncs automatically (changes made while
+  // away arrive), no duplicate tasks.
+  w->phone.addTask("Unterwegs angelegt", TaskPriority::Normal, 0, w->now);
+  w->connect();
+  REQUIRE(w->syncWithin(3000));
+  CHECK(w->robotMatchesPhone());
+  CHECK(w->robot->presence().connects() == 2);
+  // Robot restart: the list comes from flash; with a stored bond the robot
+  // waits for its phone, which reconnects and confirms without a resend.
+  w->restartRobot();
+  REQUIRE(w->robotLoadOk);
+  w->robot->presence().setKnownPhone(true);
+  w->run(50);
+  CHECK(w->robot->presence().phase() == PresencePhase::Reconnecting);
+  CHECK(w->robotMatchesPhone());
+  w->connect();
+  REQUIRE(w->syncWithin(3000));
+  CHECK(w->robotMatchesPhone());
+  CHECK(w->robot->presence().phase() == PresencePhase::Connected);
+}
+
 TEST_CASE("integration", sync_large_list_at_minimum_and_large_mtu) {
   for (uint16_t mtu : {uint16_t(23), uint16_t(247)}) {
     auto w = makeWorld();

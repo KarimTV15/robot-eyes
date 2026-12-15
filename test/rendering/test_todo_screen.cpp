@@ -208,15 +208,32 @@ TEST_CASE("integration", swipe_left_on_eyes_opens_dashboard_and_glances) {
 
 TEST_CASE("integration", section_back_pill_returns_to_dashboard) {
   TodoHarness h;
-  const ScreenId sections[] = {ScreenId::Music, ScreenId::Todo, ScreenId::Bluetooth, ScreenId::Device};
-  const char* cmds[] = {"music", "todo", "bt", "device"};
-  for (int i = 0; i < 4; ++i) {
+  // The music player has no pill (more room for its controls): swipe back.
+  const ScreenId sections[] = {ScreenId::Todo, ScreenId::Bluetooth, ScreenId::Device};
+  const char* cmds[] = {"todo", "bt", "device"};
+  for (int i = 0; i < 3; ++i) {
     h.sim.cmd(cmds[i]);
     h.run(400);
     CHECK(h.screen() == sections[i]);
     h.tapAt(180, 45);  // "Übersicht" pill
     h.run(400);
     CHECK_MSG(h.screen() == ScreenId::Dashboard, "back pill on %s", cmds[i]);
+  }
+}
+
+TEST_CASE("integration", music_player_without_pill_swipes_back) {
+  TodoHarness h;
+  for (int dir = 0; dir < 2; ++dir) {
+    h.sim.cmd("music");
+    h.run(400);
+    REQUIRE(h.screen() == ScreenId::Music);
+    h.tapAt(180, 45);  // where the pill used to be: nothing happens
+    h.run(400);
+    CHECK(h.screen() == ScreenId::Music);
+    if (dir == 0) h.swipe(250, 110);
+    else h.swipe(110, 250);
+    h.run(400);
+    CHECK_MSG(h.screen() == ScreenId::Dashboard, "swipe %s on music", dir == 0 ? "left" : "right");
   }
 }
 

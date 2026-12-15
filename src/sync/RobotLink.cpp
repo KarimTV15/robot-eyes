@@ -1,5 +1,6 @@
 #include "RobotLink.h"
 
+#include <cstdio>
 #include <cstring>
 
 #include "../protocol/Crc32.h"
@@ -49,7 +50,7 @@ RobotLink::RobotLink(RobotLinkMemory& mem, IFileStore& store)
       dataAsm_(mem.data, sizeof(mem.data)) {}
 
 bool RobotLink::begin(uint32_t nowMs, uint32_t randomSeed) {
-  static_cast<void>(nowMs);
+  presence_.begin(nowMs);
   size_t len = 0;
   bool ok = false;
   if (store_.read(todocodec::kFileName, m_.scratch, sizeof(m_.scratch), len)) {
@@ -80,7 +81,9 @@ bool RobotLink::begin(uint32_t nowMs, uint32_t randomSeed) {
 
 // ------------------------------------------------------------- transport --
 void RobotLink::onConnect(uint16_t attMtu, uint32_t nowMs) {
-  static_cast<void>(nowMs);
+  presence_.onConnect(nowMs);
+  peerArt_ = false;
+  mediaEventQueued_ = false;
   state_ = LinkState::Connected;
   mtu_ = attMtu < 23 ? 23 : attMtu;
   subscribed_ = false;
@@ -96,7 +99,10 @@ void RobotLink::onConnect(uint16_t attMtu, uint32_t nowMs) {
 }
 
 void RobotLink::onDisconnect(uint32_t nowMs) {
-  static_cast<void>(nowMs);
+  presence_.onDisconnect(nowMs);
+  peerArt_ = false;
+  mediaEventQueued_ = false;
+  if (art_) art_->setPeerCanSend(false, nowMs);
   state_ = LinkState::Idle;
   subscribed_ = false;
   syncing_ = false;
@@ -129,8 +135,8 @@ void RobotLink::onPasskey(uint32_t passkey, uint32_t nowMs) {
 }
 
 void RobotLink::onPairingComplete(bool success, uint32_t nowMs) {
-  static_cast<void>(success);
   static_cast<void>(nowMs);
+  if (success) presence_.setKnownPhone(true);  // bonded: wait for this phone
   pairing_ = false;
   publishStatus(true);
 }
@@ -140,7 +146,10 @@ void RobotLink::onWrite(LinkChannel ch, const uint8_t* data, size_t len, uint32_
   ++stats_.framesIn;
   proto::FrameAssembler& as = ch == LinkChannel::Command ? cmdAsm_ : dataAsm_;
   FeedResult r = as.feed(data, len, nowMs);
-  if (ch == LinkChannel::Data && dataAsm_.active() && state_ == LinkState::Ready) {
+  // A cover is not a to-do sync: the robot keeps showing "Verbunden".
+  // (The first frame always carries the 4-byte magic.)
+  const bool cover = ch == LinkChannel::Data && dataAsm_.active() && ArtworkStore::isArtworkMessage(dataAsm_.data(), 4);
+  if (ch == LinkChannel::Data && dataAsm_.active() && !cover && state_ == LinkState::Ready) {
     state_ = LinkState::Receiving;
     syncing_ = true;
     syncingSinceMs_ = nowMs;
@@ -168,7 +177,10 @@ void RobotLink::handleFeed(LinkChannel ch, FeedResult r, proto::FrameAssembler& 
       break;
     case FeedResult::Complete:
       ++stats_.messagesIn;
-      handleMessage(ch, as.txId(), as.crc(), reinterpret_cast<const char*>(as.data()), as.length(), nowMs);
+      if (ch == LinkChannel::Data && ArtworkStore::isArtworkMessage(as.data(), as.length()))
+        handleArtwork(as.txId(), as.data(), as.length(), nowMs);
+      else
+        handleMessage(ch, as.txId(), as.crc(), reinterpret_cast<const char*>(as.data()), as.length(), nowMs);
       break;
   }
   if (state_ == LinkState::Receiving && !dataAsm_.active())
@@ -226,6 +238,19 @@ void RobotLink::handleHello(uint8_t tx, const JsonView& root, uint32_t nowMs) {
   if (root.getInt64("tzOffsetMin", tz) && tz >= -14 * 60 && tz <= 14 * 60) tzOffsetMin_ = static_cast<int32_t>(tz);
   syncing_ = true;
   syncingSinceMs_ = nowMs;
+  // Optional capabilities of the app (older apps send none).
+  JsonView caps;
+  bool art = false;
+  if (root.get("caps", caps) && caps.type() == JsonType::Array) {
+    proto::JsonArrayIter it(caps);
+    JsonView c;
+    while (it.next(c))
+      if (c.type() == JsonType::String && c.equals("artwork")) art = true;
+  }
+  if (art != peerArt_) {
+    peerArt_ = art;
+    if (art_) art_->setPeerCanSend(art, nowMs);
+  }
 
   JsonWriter w(reinterpret_cast<char*>(m_.reply), sizeof(m_.reply));
   w.beginObject()
@@ -238,8 +263,11 @@ void RobotLink::handleHello(uint8_t tx, const JsonView& root, uint32_t nowMs) {
       .kv("pending", static_cast<int64_t>(cur_->pendingCount))
       .kv("taskCount", static_cast<int64_t>(cur_->count))
       .kv("frame", static_cast<int64_t>(frameSize()))  // largest frame the robot accepts on this link
+      .kv("artSize", static_cast<int64_t>(art_ ? proto::kArtSize : 0))  // 0 = no covers
       .endObject();
   if (w.ok()) queueReply(w.length());
+  // Tell a cover-capable app what is playing right away.
+  if (peerArt_ && art_ && npKey_ != 0) queueNowPlaying();
 }
 
 void RobotLink::handleGetChanges(uint8_t tx) {
@@ -446,11 +474,74 @@ bool RobotLink::queueReply(size_t len) {
 
 void RobotLink::queueChangesAvailable() {
   if (state_ == LinkState::Idle || !subscribed_) return;
-  JsonWriter w(reinterpret_cast<char*>(m_.event), sizeof(m_.event));
-  w.beginObject().kv("type", "changesAvailable").kv("pending", static_cast<int64_t>(cur_->pendingCount)).endObject();
-  eventLen_ = w.length();
-  eventQueued_ = w.ok();
+  eventQueued_ = true;
   pump();
+}
+
+void RobotLink::queueNowPlaying() {
+  if (state_ == LinkState::Idle || !subscribed_ || !peerArt_ || !art_) return;
+  mediaEventQueued_ = true;
+  pump();
+}
+
+// Builds the next event from the current state (so a burst of changes sends
+// only the latest). changesAvailable first: to-do sync has priority.
+size_t RobotLink::buildEvent() {
+  JsonWriter w(reinterpret_cast<char*>(m_.event), sizeof(m_.event));
+  if (eventQueued_) {
+    eventQueued_ = false;
+    w.beginObject().kv("type", "changesAvailable").kv("pending", static_cast<int64_t>(cur_->pendingCount)).endObject();
+    return w.ok() ? w.length() : 0;
+  }
+  if (mediaEventQueued_) {
+    mediaEventQueued_ = false;
+    char key[9];
+    artworkKeyText(npKey_, key);
+    w.beginObject().kv("type", "nowPlaying").kv("key", npKey_ ? key : "");
+    if (npKey_) {
+      w.kv("title", npTitle_).kv("artist", npArtist_).kv("album", npAlbum_);
+      w.kvb("simulated", npSimulated_).kvb("needArt", art_ && art_->needsCover());
+      w.kv("artSize", static_cast<int64_t>(proto::kArtSize));
+    }
+    w.endObject();
+    return w.ok() ? w.length() : 0;
+  }
+  return 0;
+}
+
+void RobotLink::setNowPlaying(const MediaState& m, uint32_t nowMs) {
+  const bool real = m.status == MediaSourceStatus::Ready || m.status == MediaSourceStatus::Simulated;
+  const uint32_t key = real && m.hasTrack ? artworkKey(m.artist, m.album, m.title) : 0;
+  const bool sim = m.status == MediaSourceStatus::Simulated;
+  if (key == npKey_ && sim == npSimulated_) return;
+  npKey_ = key;
+  npSimulated_ = sim;
+  std::snprintf(npTitle_, sizeof(npTitle_), "%s", key ? m.title : "");
+  std::snprintf(npArtist_, sizeof(npArtist_), "%s", key ? m.artist : "");
+  std::snprintf(npAlbum_, sizeof(npAlbum_), "%s", key ? m.album : "");
+  if (art_) art_->setCurrent(key, nowMs);
+  queueNowPlaying();
+}
+
+void RobotLink::handleArtwork(uint8_t tx, const uint8_t* msg, size_t len, uint32_t nowMs) {
+  if (!art_) {
+    sendNack(tx, "UNKNOWN_TYPE");
+    return;
+  }
+  const ArtAccept r = art_->accept(msg, len, nowMs);
+  if (r == ArtAccept::Invalid) {
+    sendNack(tx, "PARSE");
+    return;
+  }
+  // "stale": stored, but the track changed meanwhile (kept in the cache).
+  JsonWriter w(reinterpret_cast<char*>(m_.reply), sizeof(m_.reply));
+  w.beginObject()
+      .kv("type", "ack")
+      .kv("tx", static_cast<int64_t>(tx))
+      .kvb("ok", true)
+      .kv("art", r == ArtAccept::StoredNotCurrent ? "stale" : r == ArtAccept::NoneStored ? "none" : "stored")
+      .endObject();
+  if (w.ok()) queueReply(w.length());
 }
 
 void RobotLink::pump() {
@@ -462,8 +553,9 @@ void RobotLink::pump() {
       if (event_.busy && event_.enc.nextSeq() > 0) o = &event_;
       else if (reply_.busy) o = &reply_;
       else if (event_.busy) o = &event_;
-      else if (eventQueued_) {
-        eventQueued_ = false;
+      else if (eventQueued_ || mediaEventQueued_) {
+        eventLen_ = buildEvent();
+        if (eventLen_ == 0) continue;
         event_.enc.begin(m_.event, eventLen_, nextTx(), frameSize());
         event_.busy = true;
         continue;
@@ -502,6 +594,9 @@ void RobotLink::update(uint32_t nowMs) {
     startSave(*cur_, SaveKind::Background, 0, 0, nowMs);
   }
   pump();
+  presence_.update(connected(), state_ == LinkState::Ready || state_ == LinkState::Receiving ||
+                                    state_ == LinkState::Saving,
+                   indicator() == SyncIndicator::Syncing, nowMs);
 }
 
 // ------------------------------------------------------------------ UI --

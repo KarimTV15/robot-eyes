@@ -19,6 +19,11 @@ export interface RobotDump {
   syncId: string;
   pending: number;
   indicator: string;
+  presence?: string;
+  coverView?: string;
+  coverKey?: string;
+  coversReceived?: number;
+  coverPixel0?: number;
   tasks: { id: string; title: string; completed: boolean; priority: number }[];
 }
 

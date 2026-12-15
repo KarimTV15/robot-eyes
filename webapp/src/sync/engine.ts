@@ -7,6 +7,7 @@ import { FrameAssembler, FrameEncoder, clampFrameSize } from '../protocol/frames
 import { dueDateToMs, truncateUtf8, type Task } from '../model/task';
 import type { RobotChange, RobotRecord, TaskRepository } from '../db/repository';
 import { TransportError, type RobotSession } from '../ble/types';
+import type { NowPlaying } from '../media/artwork';
 
 export type SyncPhase = 'disconnected' | 'connecting' | 'connected' | 'syncing' | 'synced' | 'error';
 
@@ -32,6 +33,14 @@ export interface SyncStatus {
   notice: string | null;
   /** Tasks the robot shows when the list is longer than its limit. */
   limitedTo: number | null;
+  /** What the robot reports as playing on the iPhone (AMS), if it said so. */
+  nowPlaying: NowPlaying | null;
+}
+
+interface CoverJob {
+  msg: Uint8Array;
+  resolve: (result: string) => void;
+  reject: (e: Error) => void;
 }
 
 export interface SyncOptions {
@@ -98,7 +107,10 @@ export class SyncEngine {
     robotStatus: null,
     notice: null,
     limitedTo: null,
+    nowPlaying: null,
   };
+  private coverHandler: ((np: NowPlaying) => void) | null = null;
+  private pendingCover: CoverJob | null = null;
 
   private assembler = new FrameAssembler();
   private encoder = new FrameEncoder();
@@ -147,6 +159,44 @@ export class SyncEngine {
     this.st = { ...this.st, ...patch };
     for (const fn of this.listeners) fn(this.st);
   }
+  // ------------------------------------------------------------ covers ---
+
+  /** Declares cover support (caps in hello) and receives nowPlaying events. */
+  onNowPlaying(handler: ((np: NowPlaying) => void) | null): void {
+    this.coverHandler = handler;
+  }
+
+  /**
+   * Sends one RART cover message. Runs between to-do syncs, never during one;
+   * a newer cover replaces one that has not started yet. Resolves with the
+   * robot's answer: "stored", "stale" (the track changed meanwhile, kept in
+   * its cache) or "none".
+   */
+  sendCover(msg: Uint8Array): Promise<string> {
+    if (!this.session) return Promise.reject(new TransportError('not connected', 'disconnected'));
+    if (this.pendingCover) this.pendingCover.reject(new Error('superseded'));
+    return new Promise<string>((resolve, reject) => {
+      this.pendingCover = { msg, resolve, reject };
+      if (!this.running) void this.run(true);
+    });
+  }
+
+  private async flushCover(gen: number): Promise<void> {
+    const job = this.pendingCover;
+    if (!job) return;
+    this.pendingCover = null;
+    try {
+      const reply = await this.exchange('data', job.msg);
+      if (gen !== this.generation) throw new TransportError('not connected', 'disconnected');
+      if (reply.type !== 'ack') throw new ProtocolError('Der Roboter hat das Cover nicht bestätigt.', 'PROTOCOL');
+      job.resolve(String(reply.art ?? 'stored'));
+    } catch (e) {
+      job.reject(e as Error);
+      // A lost link ends the whole run; other cover errors never fail the to-do sync.
+      if (e instanceof TransportError && e.code === 'disconnected') throw e;
+    }
+  }
+
   setConnecting(): void {
     if (!this.session) this.set({ phase: 'connecting', lastError: null });
   }
@@ -214,9 +264,20 @@ export class SyncEngine {
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.debounceTimer = this.retryTimer = null;
+    if (this.pendingCover) {
+      this.pendingCover.reject(new TransportError('not connected', 'disconnected'));
+      this.pendingCover = null;
+    }
     if (s && !lost) void s.disconnect().catch(() => undefined);
     if (s || this.st.phase !== 'disconnected')
-      this.set({ phase: 'disconnected', session: null, progress: null, robotStatus: null, lastError: lost ? 'Verbindung verloren' : null });
+      this.set({
+        phase: 'disconnected',
+        session: null,
+        progress: null,
+        robotStatus: null,
+        nowPlaying: null,
+        lastError: lost ? 'Verbindung verloren' : null,
+      });
   }
 
   // ------------------------------------------------------- scheduling ---
@@ -236,21 +297,35 @@ export class SyncEngine {
   }
 
   /** One full sync cycle; repeats while new changes arrived meanwhile. */
-  async run(): Promise<boolean> {
-    if (!this.session || this.running) return false;
+  async run(coverOnly = false): Promise<boolean> {
+    if (!this.session) return false;
+    if (this.running) {
+      if (!coverOnly) this.rerun = true; // never lose a sync request
+      return false;
+    }
     const gen = this.generation;
     this.running = true;
-    let ok = false;
+    let ok = coverOnly;
+    let doSync = !coverOnly;
     try {
-      do {
+      for (;;) {
         this.rerun = false;
-        this.set({ phase: 'syncing', lastError: null });
-        await this.cycle(gen);
+        if (doSync) {
+          this.set({ phase: 'syncing', lastError: null });
+          await this.cycle(gen);
+          if (gen !== this.generation) return false;
+          this.errorStreak = 0;
+          this.set({ phase: 'synced', lastSyncAt: this.o.now(), progress: null });
+          ok = true;
+        }
+        // A cover goes out after the to-do list (tasks have priority).
+        await this.flushCover(gen);
         if (gen !== this.generation) return false;
-        this.errorStreak = 0;
-        this.set({ phase: 'synced', lastSyncAt: this.o.now(), progress: null });
-        ok = true;
-      } while (this.rerun && this.session);
+        if (!this.session) break;
+        if (this.rerun) doSync = true;
+        else if (this.pendingCover) doSync = false;
+        else break;
+      }
     } catch (e) {
       if (gen !== this.generation) return false;
       ok = false;
@@ -282,6 +357,7 @@ export class SyncEngine {
       time: this.o.now(),
       tzOffsetMin: this.o.tzOffsetMin(),
       clientId: meta.clientId,
+      ...(this.coverHandler ? { caps: ['artwork'] } : {}),
     });
     if (hello.type !== 'hello') throw new ProtocolError('Unerwartete Antwort vom Roboter.', 'PROTOCOL');
     const storeId = String(hello.storeId ?? '');
@@ -415,6 +491,20 @@ export class SyncEngine {
       this.requestSync('robot-changes', 0);
       return;
     }
+    if (msg.type === 'nowPlaying') {
+      const key = typeof msg.key === 'string' && /^[0-9a-f]{8}$/.test(msg.key) ? msg.key : '';
+      const np: NowPlaying = {
+        key,
+        title: key ? String(msg.title ?? '') : '',
+        artist: key ? String(msg.artist ?? '') : '',
+        album: key ? String(msg.album ?? '') : '',
+        simulated: msg.simulated === true,
+        needArt: key !== '' && msg.needArt === true,
+      };
+      this.set({ nowPlaying: key ? np : null });
+      this.coverHandler?.(np);
+      return;
+    }
     if (msg.tx !== this.currentTx) return; // late reply to an older message
     this.inbox.push(msg);
     this.wake?.();
@@ -437,18 +527,19 @@ export class SyncEngine {
   }
 
   /** Sends one message (framed, with retries) and returns the robot's reply. */
-  private async exchange(channel: 'command' | 'data', body: Json): Promise<Json> {
+  private async exchange(channel: 'command' | 'data', body: Json | Uint8Array): Promise<Json> {
     const session = this.session;
     if (!session) throw new TransportError('not connected', 'disconnected');
     const gen = this.generation;
-    const bytes = enc.encode(JSON.stringify(body));
+    const binary = body instanceof Uint8Array;
+    const bytes = binary ? body : enc.encode(JSON.stringify(body));
     if (bytes.length > FRAMING.maxMessageSize) throw new ProtocolError('Nachricht zu groß für den Roboter.', 'TOO_LARGE');
     const tx = this.nextTx();
     this.currentTx = tx;
     this.inbox = [];
     this.encoder.begin(bytes, tx, this.frameSize);
     let attempts = 1;
-    const showProgress = channel === 'data' && this.encoder.frameCount > 1;
+    const showProgress = channel === 'data' && !binary && this.encoder.frameCount > 1; // covers: no to-do progress
 
     for (;;) {
       // Send the remaining frames (write with response keeps them in order).

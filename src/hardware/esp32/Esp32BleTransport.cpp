@@ -9,6 +9,10 @@
 #include <cstring>
 
 #include "protocol_config.h"
+#include "sync/Advertising.h"
+
+// NimBLE host: bond store (persisted in NVS, CONFIG_BT_NIMBLE_NVS_PERSIST=y).
+#include <host/ble_store.h>
 
 namespace re {
 
@@ -106,6 +110,11 @@ bool Esp32BleTransport::begin() {
       return;
     }
     postSimple(Ev::Connect, conn.getMTU());
+    // Ask the phone to encrypt right away (SMP Security Request). A bonded
+    // iPhone re-encrypts silently; a new one shows the passkey dialog -
+    // also when it connects from Settings > Bluetooth, where nothing else
+    // would touch an encrypted attribute. AMS (music) needs it as well.
+    if (proto::kBleRequireSecurity) BLE.getSecurity().startSecurity(conn.getHandle());
   });
   gServer.onDisconnect([](BLEServer&, const BLEConnInfo& conn, uint8_t) {
     uint16_t mine = conn.getHandle();
@@ -141,22 +150,56 @@ bool Esp32BleTransport::begin() {
   started_ = true;
   link_.setTransport(this);  // publishes INFO and STATUS values
 
+  // A phone paired before (bond in NVS): the robot waits for it.
+  const int bonds = bondCount();
+  link_.presence().setKnownPhone(bonds > 0);
+
+  // Advertising and scan response, built (and unit-tested) in Advertising.cpp.
+  adv::Payload a, s;
+  if (!adv::build(a, s, proto::kBleSolicitAms, proto::kServiceUuid, proto::kDeviceName)) {
+    Serial.println("[ble] advertising payload does not fit");
+    return false;
+  }
+  BLEAdvertisementData ad, sr;
+  ad.addRaw(a.data, a.len);
+  sr.addRaw(s.data, s.len);
   BLEAdvertising adv = BLE.getAdvertising();
-  adv.addServiceUUID(BLEUUID(proto::kServiceUuid));
-  adv.setScanResponse(true);  // name goes into the scan response
-  adv.setName(proto::kDeviceName);
-  st = adv.start();
+  adv.setAdvertisementData(ad);
+  adv.setScanResponseData(sr);
+  if (!startAdvertising(true)) return false;
+  Serial.printf("[ble] advertising as \"%s\" (%s link%s), %d paired phone(s)\n", proto::kDeviceName,
+                proto::kBleRequireSecurity ? "encrypted, passkey" : "OPEN - debug build",
+                proto::kBleSolicitAms ? ", AMS solicited for iOS Settings" : "", bonds);
+  return true;
+}
+
+bool Esp32BleTransport::startAdvertising(bool fast) {
+  BLEAdvertising adv = BLE.getAdvertising();
+  const uint16_t ms = fast ? proto::kAdvFastIntervalMs : proto::kAdvSlowIntervalMs;
+  adv.setInterval(ms, static_cast<uint16_t>(ms + ms / 8));
+  const BTStatus st = adv.start();
   if (!st) {
     Serial.printf("[ble] advertising failed: %s\n", st.toString());
     return false;
   }
-  Serial.printf("[ble] advertising as \"%s\" (%s link)\n", proto::kDeviceName,
-                proto::kBleRequireSecurity ? "encrypted, passkey" : "OPEN - debug build");
+  fastAdv_ = fast;
   return true;
+}
+
+int Esp32BleTransport::bondCount() const {
+  int n = 0;
+  return ble_store_util_count(BLE_STORE_OBJ_TYPE_OUR_SEC, &n) == 0 ? n : 0;
 }
 
 void Esp32BleTransport::poll(uint32_t nowMs) {
   if (!gQueue) return;
+  // Fast advertising right after boot or a drop, then slow (ConnectionPresence).
+  // The library restarts advertising by itself after a disconnect; switching
+  // speed restarts it with the new interval.
+  if (started_ && gConn.load() == kNoConn) {
+    const bool fast = link_.presence().wantsFastAdvertising(nowMs);
+    if (fast != fastAdv_) startAdvertising(fast);
+  }
   // A received list is being written to flash: keep further events queued
   // (in order) until the result is known and ACKed.
   if (link_.saveInProgress()) return;
@@ -185,6 +228,7 @@ void Esp32BleTransport::poll(uint32_t nowMs) {
         break;
       case Ev::AuthDone:
         link_.onPairingComplete(e.value != 0, nowMs);
+        if (e.value != 0) Serial.printf("[ble] paired, %d bond(s) stored\n", bondCount());
         break;
     }
   }
@@ -208,6 +252,10 @@ void Esp32BleTransport::setInfo(const char* json, size_t len) {
 
 uint32_t Esp32BleTransport::droppedEvents() const { return gDropped.load(); }
 
-bool Esp32BleTransport::forgetBonds() { return static_cast<bool>(BLE.getSecurity().deleteAllBonds()); }
+bool Esp32BleTransport::forgetBonds() {
+  const bool ok = static_cast<bool>(BLE.getSecurity().deleteAllBonds());
+  if (ok) link_.presence().setKnownPhone(false);
+  return ok;
+}
 
 }  // namespace re
